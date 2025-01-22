@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: 2026 Wibo Kuipers
+# SPDX-License-Identifier: AGPL-3.0-only
+
+[package]
+name = "laterite-core"
+version = "0.1.0"
+edition = "2021"
+license.workspace = true
+
+[lib]
+name = "laterite_core"
+path = "src/lib.rs"
+# The doc-comment code blocks in the modules you'll move here are illustrative
+# pseudo-code, not runnable tests — keep them out of `cargo test`.
+doctest = false
+
+[dependencies]
+laterite-macros = { path = "../macros" }
+argon2 = "0.5.3"
+jsonwebtoken = "9.3.0"
+log = "0.4.25"
+rand = "0.8.5"
+ring = "0.17.8"
+serde = { version = "1.0.217", features = ["derive"] }
+serde_json = "1.0.138"
+sqlx = { version = "0.8.3", features = [ "runtime-tokio", "tls-native-tls", "postgres", "chrono", "uuid" ] }
+chrono = { version = "0.4.39", features = ["serde"] }
+thiserror = "2.0.11"
+toml = "0.8.10"
+futures = "0.3.31"
+uuid = { version = "1.18.1", features = ["serde", "v4"] }
+tokio = { version = "1.43.0", features = ["fs", "io-util", "rt", "sync"] }
+blake3 = "1.8.5"
+bytes = "1"
+object_store = { version = "0.14", features = ["aws", "gcp"] }
+infer = "0.19.0"
+image = "0.25"
+webp = "0.3"
+blurhash = "0.2"
+reqwest = { version = "0.12", default-features = false, features = ["native-tls", "json"] }
+lettre = { version = "0.11", features = ["tokio1", "tokio1-native-tls"] }

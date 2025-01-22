@@ -1,0 +1,95 @@
+# SPDX-FileCopyrightText: 2026 Wibo Kuipers
+# SPDX-License-Identifier: AGPL-3.0-only
+
+name: laterite
+
+services:
+  postgres:
+    container_name: laterite_postgres
+    image: postgres:latest
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: test
+      POSTGRES_DB: laterite_dev
+    volumes:
+      - db:/var/lib/postgresql/18/data
+    ports:
+      - "54:5432"
+
+  server:
+    container_name: laterite_server
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    user: "${UID:-1000}:${GID:-1000}"
+    volumes:
+      - .:/app
+    ports:
+      - "9000:9000"
+    depends_on:
+      - postgres
+      - minio-init
+    environment:
+      - RUST_LOG=info
+      - CARGO_HOME=/app/.cargo
+
+  mailpit:
+    container_name: laterite_mailpit
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "1028:1025"
+      - "8028:8025"
+
+  minio:
+    container_name: laterite_minio
+    image: cgr.dev/chainguard/minio:latest
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: laterite
+      MINIO_ROOT_PASSWORD: laterite-dev-secret
+    volumes:
+      - minio-data:/data
+    ports:
+      - "9090:9000"
+      - "9091:9001"
+
+  # MinIO doesn't create buckets on its own. The image has no shell, so this
+  # relies on restarts to wait for MinIO.
+  minio-init:
+    container_name: laterite_minio_init
+    image: cgr.dev/chainguard/minio-client:latest
+    restart: on-failure
+    depends_on:
+      - minio
+    command: mb --ignore-existing local/laterite
+    environment:
+      MC_HOST_local: http://laterite:laterite-dev-secret@minio:9000
+
+  gcs:
+    container_name: laterite_gcs
+    image: tustvold/fake-gcs-server:latest
+    restart: unless-stopped
+    command: -scheme http -port 4443 -public-host gcs:4443 -external-url http://gcs:4443
+    volumes:
+      - gcs-data:/storage
+    ports:
+      - "4443:4443"
+
+  gcs-init:
+    container_name: laterite_gcs_init
+    image: curlimages/curl:latest
+    restart: on-failure
+    depends_on:
+      - gcs
+    command: >
+      -s -X POST -H "Content-Type: application/json"
+      -d '{"name":"laterite"}'
+      "http://gcs:4443/storage/v1/b?project=laterite"
+
+volumes:
+  db:
+  minio-data:
+  gcs-data:
