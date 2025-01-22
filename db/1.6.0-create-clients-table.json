@@ -1,0 +1,23 @@
+{
+  "createtable": {
+    "lt_clients": {
+      "client_created": {
+        "type": "TIMESTAMPTZ",
+        "default": "CURRENT_TIMESTAMP"
+      },
+      "client_email": {
+        "length": 100,
+        "null": true,
+        "type": "VARCHAR"
+      },
+      "client_id": {
+        "type": "UUID"
+      },
+      "client_name": {
+        "length": "150",
+        "type": "VARCHAR"
+      },
+      "primary_key": "client_id"
+    }
+  }
+}

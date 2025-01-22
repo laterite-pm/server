@@ -1,0 +1,91 @@
+{
+  "createtable": {
+    "lt_projects": {
+      "primary_key": "project_id",
+      "project_archived": {
+        "null": true,
+        "type": "TIMESTAMPTZ"
+      },
+      "project_client_id": {
+        "type": "UUID",
+        "null": true
+      },
+      "project_color": {
+        "length": 100,
+        "null": true,
+        "type": "VARCHAR"
+      },
+      "project_created": {
+        "default": "CURRENT_TIMESTAMP",
+        "type": "TIMESTAMPTZ"
+      },
+      "project_description": {
+        "null": true,
+        "type": "JSONB"
+      },
+      "project_description_title": {
+        "length": 100,
+        "null": true,
+        "type": "VARCHAR"
+      },
+      "project_due": {
+        "null": true,
+        "type": "TIMESTAMPTZ"
+      },
+      "project_icon": {
+        "length": 100,
+        "null": true,
+        "type": "VARCHAR"
+      },
+      "project_id": {
+        "type": "UUID"
+      },
+      "project_name": {
+        "length": 500,
+        "type": "VARCHAR"
+      },
+      "project_status": {
+        "null": true,
+        "type": "UUID"
+      },
+      "project_status_date": {
+        "null": true,
+        "type": "TIMESTAMPTZ"
+      },
+      "project_trashed": {
+        "null": true,
+        "type": "TIMESTAMPTZ"
+      },
+      "project_visibility": {
+        "default": 0,
+        "type": "INTEGER"
+      },
+      "foreign_key": [
+        {
+          "name": "lt_projects_project_id_fkey",
+          "from": "project_id",
+          "to": "resource_id",
+          "references": "lt_resources",
+          "on_delete": "cascade"
+        },
+        {
+          "name": "lt_projects_project_status_fkey",
+          "from": "project_status",
+          "to": "status_id",
+          "references": "lt_status",
+          "on_delete": "set null"
+        }
+      ],
+      "index": [
+        {
+          "name": "projects_active_idx",
+          "columns": ["project_id"],
+          "condition": {
+            "type": "is_null",
+            "column": "project_archived"
+          }
+        }
+      ]
+    }
+  }
+}

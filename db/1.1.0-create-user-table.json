@@ -1,0 +1,58 @@
+{
+  "createtable": {
+    "lt_users": {
+      "email": {
+        "length": 100,
+        "type": "VARCHAR",
+        "unique": true
+      },
+      "user_created": {
+        "default": "CURRENT_TIMESTAMP",
+        "type": "TIMESTAMPTZ"
+      },
+      "first_name": {
+        "length": 50,
+        "type": "VARCHAR"
+      },
+      "last_name": {
+        "length": 50,
+        "type": "VARCHAR"
+      },
+      "password": {
+        "length": 255,
+        "null": true,
+        "type": "VARCHAR"
+      },
+      "primary_key": "user_id",
+      "user_id": {
+        "type": "UUID"
+      },
+      "user_status": {
+        "type": "VARCHAR",
+        "length": 50,
+        "default": "inactive"
+      },
+      "user_last_login": {
+        "type": "TIMESTAMPTZ",
+        "null": true
+      },
+      "email_verified": {
+        "type": "TIMESTAMPTZ",
+        "null": true
+      },
+      "user_avatar_file_id": {
+        "null": true,
+        "type": "UUID"
+      },
+      "foreign_key": [
+        {
+          "name": "lt_users_user_id_fkey",
+          "from": "user_id",
+          "to": "resource_id",
+          "references": "lt_resources",
+          "on_delete": "cascade"
+        }
+      ]
+    }
+  }
+}
