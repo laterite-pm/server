@@ -1,0 +1,34 @@
+{
+  "createtable": {
+    "lt_pins": {
+      "primary_key": "pin_id",
+      "pin_associated_id": {
+        "type": "UUID"
+      },
+      "pin_id": {
+        "generated": "BY DEFAULT",
+        "type": "INTEGER"
+      },
+      "pin_order_key": {
+        "length": 50,
+        "type": "VARCHAR"
+      },
+      "pin_type": {
+        "length": 20,
+        "type": "VARCHAR"
+      },
+      "pin_user_id": {
+        "type": "UUID"
+      },
+      "foreign_key": [
+        {
+          "name": "lt_pins_pin_associated_id_fkey",
+          "from": "pin_associated_id",
+          "to": "resource_id",
+          "references": "lt_resources",
+          "on_delete": "cascade"
+        }
+      ]
+    }
+  }
+}
