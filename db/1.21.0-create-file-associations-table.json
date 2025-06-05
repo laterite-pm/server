@@ -1,0 +1,63 @@
+{
+  "createtable": {
+    "lt_file_associations": {
+      "primary_key": "file_association_id",
+      "file_association_associated_id": {
+        "null": true,
+        "type": "UUID"
+      },
+      "file_association_created": {
+        "default": "CURRENT_TIMESTAMP",
+        "null": true,
+        "type": "TIMESTAMPTZ"
+      },
+      "file_association_file_id": {
+        "type": "UUID"
+      },
+      "file_association_id": {
+        "generated": "BY DEFAULT",
+        "type": "INTEGER"
+      },
+      "file_association_parent_id": {
+        "null": true,
+        "type": "UUID"
+      },
+      "file_association_type": {
+        "length": 50,
+        "type": "VARCHAR"
+      },
+      "foreign_key": [
+        {
+          "name": "lt_file_associations_file_association_associated_id_fkey",
+          "from": "file_association_associated_id",
+          "to": "resource_id",
+          "references": "lt_resources",
+          "on_delete": "cascade"
+        },
+        {
+          "name": "lt_file_associations_file_association_file_id_fkey",
+          "from": "file_association_file_id",
+          "to": "file_id",
+          "references": "lt_files",
+          "on_delete": "cascade"
+        },
+        {
+          "name": "lt_file_associations_file_association_parent_id_fkey",
+          "from": "file_association_parent_id",
+          "to": "directory_id",
+          "references": "lt_directories",
+          "on_delete": "cascade"
+        }
+      ],
+      "index": [
+        {
+          "name": "idx_file_association",
+          "columns": [
+            "file_association_associated_id",
+            "file_association_file_id"
+          ]
+        }
+      ]
+    }
+  }
+}

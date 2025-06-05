@@ -1,0 +1,50 @@
+{
+  "createtable": {
+    "lt_files": {
+      "primary_key": "file_id",
+      "file_id": {
+        "type": "UUID"
+      },
+      "file_name": {
+        "length": 255,
+        "type": "VARCHAR"
+      },
+      "file_type": {
+        "length": 20,
+        "type": "VARCHAR"
+      },
+      "file_user_id": {
+        "type": "UUID",
+        "null": true
+      },
+      "file_created": {
+        "default": "CURRENT_TIMESTAMP",
+        "type": "TIMESTAMPTZ"
+      },
+      "file_updated": {
+        "null": true,
+        "type": "TIMESTAMPTZ"
+      },
+      "file_trashed": {
+        "null": true,
+        "type": "TIMESTAMPTZ"
+      },
+      "foreign_key": [
+        {
+          "name": "lt_files_file_id_fkey",
+          "from": "file_id",
+          "to": "resource_id",
+          "references": "lt_resources",
+          "on_delete": "cascade"
+        },
+        {
+          "name": "lt_files_file_user_id_fkey",
+          "from": "file_user_id",
+          "to": "user_id",
+          "references": "lt_users",
+          "on_delete": "set null"
+        }
+      ]
+    }
+  }
+}
