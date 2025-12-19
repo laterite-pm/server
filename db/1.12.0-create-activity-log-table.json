@@ -1,0 +1,36 @@
+{
+  "createtable": {
+    "lt_activity_log": {
+      "primary_key": "log_id",
+      "log_id": {
+        "type": "BIGSERIAL"
+      },
+      "log_entity": {
+        "length": 50,
+        "type": "VARCHAR"
+      },
+      "log_action": {
+        "length": 50,
+        "type": "VARCHAR"
+      },
+      "log_entity_id": {
+        "type": "UUID"
+      },
+      "log_associated_id": {
+        "null": true,
+        "type": "UUID"
+      },
+      "log_meta": {
+        "null": true,
+        "type": "JSONB"
+      },
+      "log_date": {
+        "default": "CURRENT_TIMESTAMP",
+        "type": "TIMESTAMPTZ"
+      },
+      "log_user_id": {
+        "type": "UUID"
+      }
+    }
+  }
+}
