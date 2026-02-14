@@ -1,0 +1,16 @@
+{
+  "createtable": {
+    "lt_themes": {
+      "primary_key": "theme_id",
+      "theme_id": {
+        "type": "UUID"
+      },
+      "theme_name": {
+        "type": "VARCHAR"
+      },
+      "theme_definition": {
+        "type": "JSONB"
+      }
+    }
+  }
+}
