@@ -1,0 +1,57 @@
+// SPDX-FileCopyrightText: 2026 Wibo Kuipers
+// SPDX-License-Identifier: AGPL-3.0-only
+
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::{
+    utils::{error::LateriteError, order::generate_key_between},
+    AppState,
+    {
+        database::query::{col, Update},
+        entities::tasks::task_section_exists,
+    },
+};
+
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct SetTaskSectionOrderData {
+    previous_order_key: Option<String>,
+    next_order_key: Option<String>,
+}
+
+/// Updates the order of a task section in the database.
+///
+/// # Arguments
+///
+/// * `state` - Application state
+/// * `section_id` - The UUID of the task section to update
+/// * `data` - Order data containing previous and next order keys
+///
+/// # Returns
+///
+/// * `Result<(), LateriteError>` - Returns `Ok(())` on success or a `LateriteError` on failure.
+pub async fn set_task_section_order(
+    state: &AppState,
+    section_id: &Uuid,
+    data: &SetTaskSectionOrderData,
+) -> Result<(), LateriteError> {
+    task_section_exists(state, *section_id).await?; // Will return error if task does not exist
+
+    // Determine if the order actually has to be updated
+    if data.previous_order_key.is_none() && data.next_order_key.is_none() {
+        return Ok(());
+    }
+
+    let order_key = generate_key_between(
+        data.previous_order_key.as_deref(),
+        data.next_order_key.as_deref(),
+    )?;
+
+    Update::new("task_sections", state)
+        .filter(col("section_id").eq(*section_id))
+        .set("section_order_key", order_key)
+        .execute()
+        .await?;
+
+    Ok(())
+}
