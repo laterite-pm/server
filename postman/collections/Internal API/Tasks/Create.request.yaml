@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{host}}/api/internal/tasks/create"
+method: POST
+body:
+  type: json
+  content: |
+    {
+     
+            "task_name": "test",
+            "order_key": "asdf"
+            // "association_type": "project"
+            // "project_status": 1
+        }
+order: 8000

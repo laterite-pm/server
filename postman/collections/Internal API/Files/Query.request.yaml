@@ -1,0 +1,23 @@
+$kind: http-request
+name: Query
+url: "{{host}}/api/internal/files?limit=100"
+method: GET
+queryParams:
+  - key: associated_id
+    value: ""
+    disabled: true
+  - key: order_by
+    value: file_created
+    disabled: true
+  - key: order
+    value: desc
+    disabled: true
+  - key: search
+    value: hoo
+    disabled: true
+  - key: limit
+    value: "100"
+  - key: offset
+    value: "0"
+    disabled: true
+order: 4000

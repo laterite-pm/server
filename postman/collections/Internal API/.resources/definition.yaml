@@ -1,0 +1,33 @@
+$kind: collection
+scripts:
+  - type: http:afterResponse
+    code: >2-
+       if (pm.response.code === 401 && pm.response.json().error ===
+      "expired-access-token") {
+              console.log("Invalid access token detected.");
+
+              // Example: Refresh token request (if applicable)
+              pm.sendRequest({
+                  url: `${pm.environment.get("host")}/api/internal/auth/token/refresh?access_token=${pm.environment.get("access_token")}&refresh_token=${pm.environment.get("refresh_token")}`,
+                  method: "GET",
+                  header: {
+                      "Content-Type": "application/json"
+                  }
+              }, function (err, res) {
+                  if (err) {
+                      console.error("Token refresh failed:", err);
+                  } else {
+                      let refreshResponse = res.json();
+                      pm.environment.set("access_token", refreshResponse.access_token);
+                      pm.environment.set("refresh_token", refreshResponse.refresh_token);
+                      console.log("Token refreshed successfully.");
+                  }
+              });
+          }
+    language: text/javascript
+auth:
+  - id: 5661e433-c5a5-427a-8c61-3c2c0678d845
+    type: bearer
+    name: bearer auth
+    credentials:
+      token: "{{access_token}}"

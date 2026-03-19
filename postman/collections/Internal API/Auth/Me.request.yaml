@@ -1,0 +1,4 @@
+$kind: http-request
+url: "{{host}}/api/internal/auth/me"
+method: GET
+order: 3000

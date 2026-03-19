@@ -1,0 +1,13 @@
+$kind: http-request
+url: "{{host}}/api/internal/tasks/:task_id/associations/create"
+method: POST
+pathVariables:
+  task_id: ZC8jRsydjj2kQxbomfoE
+body:
+  type: json
+  content: |
+    {
+        "task_association_type": "project",
+        "task_association_associated_id": "tjX8kHLuK9mmhpDWw7mT"
+    }
+order: 2000

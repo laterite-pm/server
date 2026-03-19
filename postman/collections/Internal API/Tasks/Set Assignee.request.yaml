@@ -1,0 +1,12 @@
+$kind: http-request
+url: "{{host}}/api/internal/tasks/:task_id/assignee/set"
+method: POST
+pathVariables:
+  task_id: rqREY1cqEQbeJo0yZjPB
+body:
+  type: json
+  content: |-
+    {
+        "user_id": "bf3b094c-ceb1-4e2b-894e-6d0697260b8f"
+    }
+order: 6000

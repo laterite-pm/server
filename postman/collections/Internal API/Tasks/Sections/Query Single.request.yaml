@@ -1,0 +1,23 @@
+$kind: http-request
+url: "{{host}}/api/internal/tasks/sections/:section_id/query"
+method: POST
+pathVariables:
+  section_id: Vz80KzIjjLFsowB2pINb
+body:
+  type: text
+  content: |-
+    {
+        "columns": ["section_name"]
+
+        // "filters": [{
+        //     "method": "equal",
+        //     "on": [{
+        //         "table": "clients",
+        //         "columns": ["client_name"]
+        //     }],
+        //     "value": "Anderson Group"
+        // }]
+        // "limit": 3,
+        // "offset": 100
+    }
+order: 4000
