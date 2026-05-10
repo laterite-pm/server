@@ -1,0 +1,68 @@
+{
+  "createtable": {
+    "lt_event_associations": {
+      "primary_key": "event_association_id",
+      "event_association_associated_id": {
+        "type": "UUID"
+      },
+      "event_association_created": {
+        "default": "CURRENT_TIMESTAMP",
+        "type": "TIMESTAMPTZ"
+      },
+      "event_association_event_id": {
+        "type": "UUID"
+      },
+      "event_association_id": {
+        "generated": "BY DEFAULT",
+        "type": "INTEGER"
+      },
+      "event_association_type": {
+        "length": 50,
+        "type": "VARCHAR"
+      },
+      "foreign_key": [
+        {
+          "name": "lt_event_associations_event_association_associated_id_fkey",
+          "from": "event_association_associated_id",
+          "to": "resource_id",
+          "references": "lt_resources",
+          "on_delete": "cascade"
+        },
+        {
+          "name": "lt_event_associations_event_association_event_id_fkey",
+          "from": "event_association_event_id",
+          "to": "event_id",
+          "references": "lt_planner_events",
+          "on_delete": "cascade"
+        }
+      ],
+      "index": [
+        {
+          "name": "idx_user_event_association",
+          "columns": [
+            "event_association_associated_id",
+            "event_association_event_id"
+          ],
+          "unique": true,
+          "condition": {
+            "type": "and",
+            "conditions": [
+              {
+                "type": "comparison",
+                "op": "=",
+                "left": {
+                  "type": "column",
+                  "name": "event_association_type"
+                },
+                "right": {
+                  "type": "value",
+                  "value": "user"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

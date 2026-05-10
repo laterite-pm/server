@@ -1,0 +1,17 @@
+$kind: http-request
+url: "{{host}}/api/internal/planner/events/create"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+        "event_name": "Planning meeting",
+        "event_description": null,
+        "event_start": "2026-05-10T09:00:00Z",
+        "event_end": "2026-05-10T10:00:00Z",
+        "event_all_day": false,
+        "event_disallow_overlap": false,
+        "associated_id": "00000000-0000-0000-0000-000000000000",
+        "association_type": "user"
+    }
+order: 1000
