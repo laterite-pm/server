@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: 2026 Wibo Kuipers
+# SPDX-License-Identifier: AGPL-3.0-only
+
+FROM rust:slim-bookworm AS builder
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y \
+    pkg-config \
+    libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY Cargo.toml Cargo.lock ./
+COPY crates/ ./crates/
+COPY src/ ./src/
+
+RUN cargo build --release -p laterite-server -p laterite-cli
+
+FROM debian:bookworm-slim
+
+RUN apt-get update && apt-get install -y \
+    pkg-config \
+    libssl-dev \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /app/target/release/laterite-server /usr/local/bin/laterite-server
+COPY --from=builder /app/target/release/laterite /usr/local/bin/laterite
+
+EXPOSE 8080
+
+CMD ["laterite-server"]
