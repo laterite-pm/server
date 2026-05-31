@@ -1,0 +1,33 @@
+$kind: http-request
+url: "{{host}}/api/internal/activity?entity=task&entity_id=f7b3c25c-5c94-4748-8303-bb03f1a1bec5&columns=log_id,log_meta,log_action,log_date,log_user_id&order_by=log_date,log_id&order=desc&limit=100&offset=0"
+method: GET
+queryParams:
+  - key: entity
+    value: task
+    disabled: false
+    description: ""
+  - key: entity_id
+    value: f7b3c25c-5c94-4748-8303-bb03f1a1bec5
+    disabled: false
+    description: ""
+  - key: columns
+    value: log_id,log_meta,log_action,log_date,log_user_id
+    disabled: false
+    description: ""
+  - key: order_by
+    value: log_date,log_id
+    disabled: false
+    description: ""
+  - key: order
+    value: desc
+    disabled: false
+    description: ""
+  - key: limit
+    value: "100"
+    disabled: false
+    description: ""
+  - key: offset
+    value: "0"
+    disabled: false
+    description: ""
+order: 1000

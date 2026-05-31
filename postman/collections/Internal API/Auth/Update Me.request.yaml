@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{host}}/api/internal/auth/me/update"
+method: PUT
+body:
+  type: json
+  content: |-
+    {
+        "user_id": "00000000-0000-0000-0000-000000000000",
+        "email": "john@example.com",
+        "first_name": "John",
+        "last_name": "Doe",
+        "permissions": [],
+        "display_name": "John Doe"
+    }
+order: 4000
