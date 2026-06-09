@@ -1,0 +1,44 @@
+$kind: http-request
+name: Create
+url: "{{host}}/api/internal/comments/create"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+      "comment_association_type": "task",
+      "comment_associated_id": "8b7e1703-848f-475f-8a0f-284230827382",
+    //   "comment_parent_id": null,
+      "comment_body": {
+        "root": {
+          "type": "root",
+          "format": "",
+          "indent": 0,
+          "version": 1,
+          "children": [
+            {
+              "type": "paragraph",
+              "format": "",
+              "indent": 0,
+              "version": 1,
+              "children": [
+                {
+                  "mode": "normal",
+                  "text": "Comment text",
+                  "type": "text",
+                  "style": "",
+                  "detail": 0,
+                  "format": 0,
+                  "version": 1
+                }
+              ],
+              "direction": null,
+              "textStyle": "",
+              "textFormat": 0
+            }
+          ],
+          "direction": null
+        }
+      }
+    }
+order: 2000

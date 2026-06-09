@@ -1,0 +1,44 @@
+$kind: http-request
+name: Update
+url: "{{host}}/api/internal/comments/:comment_id/update"
+method: PUT
+pathVariables:
+  - key: comment_id
+    value: "{{comment_id}}"
+body:
+  type: json
+  content: |-
+    {
+      "comment_body": {
+        "root": {
+          "type": "root",
+          "format": "",
+          "indent": 0,
+          "version": 1,
+          "children": [
+            {
+              "type": "paragraph",
+              "format": "",
+              "indent": 0,
+              "version": 1,
+              "children": [
+                {
+                  "mode": "normal",
+                  "text": "Updated comment text",
+                  "type": "text",
+                  "style": "",
+                  "detail": 0,
+                  "format": 0,
+                  "version": 1
+                }
+              ],
+              "direction": null,
+              "textStyle": "",
+              "textFormat": 0
+            }
+          ],
+          "direction": null
+        }
+      }
+    }
+order: 3000
