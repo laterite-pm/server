@@ -1,0 +1,35 @@
+{
+  "createtable": {
+    "lt_media": {
+      "primary_key": "media_file_id",
+      "media_file_id": {
+        "type": "UUID"
+      },
+      "media_type": {
+        "length": 20,
+        "type": "VARCHAR"
+      },
+      "media_duration": {
+        "null": true,
+        "type": "INTEGER"
+      },
+      "media_size": {
+        "type": "BIGINT"
+      },
+      "media_blurhash": {
+        "length": 50,
+        "null": true,
+        "type": "VARCHAR"
+      },
+      "foreign_key": [
+        {
+          "name": "lt_media_media_file_id_fkey",
+          "from": "media_file_id",
+          "to": "file_id",
+          "references": "lt_files",
+          "on_delete": "cascade"
+        }
+      ]
+    }
+  }
+}

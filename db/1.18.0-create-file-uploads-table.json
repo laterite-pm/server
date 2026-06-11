@@ -1,0 +1,36 @@
+{
+  "createtable": {
+    "lt_file_uploads": {
+      "primary_key": "upload_file_id",
+      "upload_file_id": {
+        "type": "UUID"
+      },
+      "upload_hash": {
+        "length": 64,
+        "type": "VARCHAR"
+      },
+      "upload_mime_type": {
+        "length": 100,
+        "type": "VARCHAR"
+      },
+      "upload_size": {
+        "type": "BIGINT"
+      },
+      "foreign_key": [
+        {
+          "name": "lt_file_uploads_upload_file_id_fkey",
+          "from": "upload_file_id",
+          "to": "file_id",
+          "references": "lt_files",
+          "on_delete": "cascade"
+        }
+      ],
+      "index": [
+        {
+          "name": "idx_file_uploads_hash",
+          "columns": ["upload_hash"]
+        }
+      ]
+    }
+  }
+}
