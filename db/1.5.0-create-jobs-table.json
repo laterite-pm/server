@@ -1,0 +1,61 @@
+{
+  "createtable": {
+    "lt_jobs": {
+      "primary_key": "job_id",
+      "job_id": {
+        "type": "UUID",
+        "default": "gen_random_uuid()"
+      },
+      "job_kind": {
+        "length": 50,
+        "type": "VARCHAR"
+      },
+      "job_payload": {
+        "type": "JSONB"
+      },
+      "job_status": {
+        "length": 20,
+        "type": "VARCHAR",
+        "default": "pending"
+      },
+      "job_attempts": {
+        "type": "INTEGER",
+        "default": 0
+      },
+      "job_max_attempts": {
+        "type": "INTEGER",
+        "default": 3
+      },
+      "job_scheduled_for": {
+        "type": "TIMESTAMPTZ",
+        "default": "CURRENT_TIMESTAMP"
+      },
+      "job_started_at": {
+        "type": "TIMESTAMPTZ",
+        "null": true
+      },
+      "job_completed_at": {
+        "type": "TIMESTAMPTZ",
+        "null": true
+      },
+      "job_last_error": {
+        "type": "TEXT",
+        "null": true
+      },
+      "job_created": {
+        "type": "TIMESTAMPTZ",
+        "default": "CURRENT_TIMESTAMP"
+      },
+      "index": [
+        {
+          "name": "idx_jobs_status_scheduled",
+          "columns": ["job_status", "job_scheduled_for"]
+        },
+        {
+          "name": "idx_jobs_kind",
+          "columns": ["job_kind"]
+        }
+      ]
+    }
+  }
+}
