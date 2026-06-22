@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Wibo Kuipers
+# SPDX-License-Identifier: AGPL-3.0-only
+
+[package]
+name = "laterite-cli"
+version = "0.1.0"
+edition = "2021"
+license.workspace = true
+
+[[bin]]
+name = "laterite"
+path = "src/main.rs"
+
+[dependencies]
+laterite-core = { path = "../core" }
+laterite-backup = { path = "../backup" }
+clap = { version = "4.5.1", features = ["derive"] }
+tokio = { version = "1.43.0", features = ["macros", "rt-multi-thread"] }
+log = "0.4.25"
+env_logger = "0.11.6"
+inquire = "0.7.5"
+colored = "3.1.1"
+serde = { version = "1.0.217", features = ["derive"] }
+serde_json = "1.0.138"
+sqlx = { version = "0.8.3", features = [ "runtime-tokio", "tls-native-tls", "postgres", "chrono", "uuid" ] }
