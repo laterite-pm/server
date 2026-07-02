@@ -1,0 +1,11 @@
+$kind: http-request
+name: Get Indirect
+url: "{{host}}/api/internal/projects/:project_id/collaborators/indirect?search=&columns=first_name,last_name,user_id"
+method: GET
+pathVariables:
+  - key: project_id
+    value: 30b257d0-8d30-4866-a16f-bc33aa5e96fa
+queryParams:
+  search: ""
+  columns: first_name,last_name,user_id
+order: 2000
