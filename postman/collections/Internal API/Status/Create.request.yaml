@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{host}}/api/internal/statuses/create"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+        "status_type": "task",
+        "association_type": "project",
+        "associated_id": "",
+        "status_name": "In Review",
+        "status_color": "#f59e0b",
+        "status_icon": "eye"
+    }
+order: 2000

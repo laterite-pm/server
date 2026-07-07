@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{host}}/api/internal/statuses/:status_id/update"
+method: PUT
+pathVariables:
+  status_id: ""
+body:
+  type: json
+  content: |-
+    {
+        "status_name": "Archived",
+        "status_color": "#6b7280",
+        "status_is_final": true
+    }
+order: 3000
