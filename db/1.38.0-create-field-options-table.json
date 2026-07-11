@@ -1,0 +1,47 @@
+{
+  "createtable": {
+    "lt_field_options": {
+      "primary_key": "option_id",
+      "option_id": {
+        "type": "UUID",
+        "default": "gen_random_uuid()"
+      },
+      "option_field_id": {
+        "type": "UUID"
+      },
+      "option_name": {
+        "length": 100,
+        "type": "VARCHAR"
+      },
+      "option_color": {
+        "length": 100,
+        "null": true,
+        "type": "VARCHAR"
+      },
+      "option_icon": {
+        "length": 20,
+        "null": true,
+        "type": "VARCHAR"
+      },
+      "option_order_key": {
+        "length": 50,
+        "type": "VARCHAR"
+      },
+      "foreign_key": [
+        {
+          "name": "lt_field_options_option_field_id_fkey",
+          "from": "option_field_id",
+          "to": "field_id",
+          "references": "lt_fields",
+          "on_delete": "cascade"
+        }
+      ],
+      "index": [
+        {
+          "name": "idx_field_options_field",
+          "columns": ["option_field_id"]
+        }
+      ]
+    }
+  }
+}
