@@ -1,0 +1,38 @@
+$kind: http-request
+name: Status
+url: "{{host}}/api/internal/tasks/group/status/associated/:association_type/:associated_id"
+method: GET
+pathVariables:
+  association_type: project
+  associated_id: e387f9d8-b9d3-4b9f-a965-f243568676bf
+queryParams:
+  - key: search
+    value: ""
+    disabled: true
+  - key: limit
+    value: "50"
+    disabled: true
+  - key: offset
+    value: "0"
+    disabled: true
+  - key: order
+    value: asc
+    disabled: true
+  - key: task_limit
+    value: "10"
+    disabled: true
+  - key: task_offset
+    value: "0"
+    disabled: true
+  - key: task_order_by
+    value: "order_key:asc,due_start:desc"
+    description: Comma-separated order_key, name, due_start, due_end, status, assignee or field.<field id>, each optionally followed by :asc or :desc. Tags fields can't be sorted on.
+    disabled: true
+  - key: task_order
+    value: asc
+    disabled: true
+  - key: task_filter
+    value: "closed:false,status:none"
+    description: "Comma-separated name:value entries, combined with AND. Names: status, assignee, closed, due_start, due_end or field.<field id>. A field takes the text to contain (text, url), a from..to range (number, date), true or false (checkbox), or option ids and/or none joined by | (select, tags)."
+    disabled: true
+order: 3000
