@@ -1,0 +1,36 @@
+{
+  "createtable": {
+    "lt_notifications": {
+      "primary_key": "notification_id",
+      "notification_id": {
+        "type": "UUID",
+        "default": "gen_random_uuid()"
+      },
+      "notification_actor_id": {
+        "type": "UUID"
+      },
+      "notification_association_type": {
+        "length": 50,
+        "type": "VARCHAR"
+      },
+      "notification_associated_id": {
+        "null": true,
+        "type": "UUID"
+      },
+      "notification_payload": {
+        "null": true,
+        "type": "JSONB"
+      },
+      "notification_created": {
+        "default": "CURRENT_TIMESTAMP",
+        "type": "TIMESTAMPTZ"
+      },
+      "index": [
+        {
+          "name": "idx_notifications_created",
+          "columns": ["notification_created"]
+        }
+      ]
+    }
+  }
+}
