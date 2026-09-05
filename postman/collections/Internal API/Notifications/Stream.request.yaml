@@ -1,0 +1,4 @@
+$kind: websocket-request
+name: Stream
+url: "{{host}}/api/internal/notifications/stream?token={{access_token}}"
+order: 1000
