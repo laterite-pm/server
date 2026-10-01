@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{{title}}</title>
+    <style>
+      .subject-link:hover {
+        color: #b16d06 !important;
+      }
+    </style>
+  </head>
+  <body
+    style="
+      margin: 0;
+      padding: 0;
+      background-color: #fcfcfd;
+      font-family:
+        ui-sans-serif,
+        system-ui,
+        -apple-system,
+        &quot;Segoe UI&quot;,
+        Roboto,
+        Helvetica,
+        Arial,
+        sans-serif;
+      color: #363d49;
+    "
+  >
+    {{#preheader}}
+    <span style="display: none; max-height: 0; overflow: hidden; opacity: 0">
+      {{preheader}}
+    </span>
+    {{/preheader}}
+
+    <table
+      role="presentation"
+      width="100%"
+      cellpadding="0"
+      cellspacing="0"
+      style="background-color: #fcfcfd; padding: 32px 16px"
+    >
+      <tr>
+        <td align="center">
+          <table
+            role="presentation"
+            width="520"
+            cellpadding="0"
+            cellspacing="0"
+            style="max-width: 520px; width: 100%"
+          >
+            {{#organisation_logo}}
+            <tr>
+              <td align="left" style="padding: 0 4px 20px 4px">
+                <img
+                  src="{{organisation_logo}}"
+                  alt="{{organisation_name}}"
+                  width="{{organisation_logo_width}}"
+                  height="{{organisation_logo_height}}"
+                  style="
+                    display: block;
+                    width: {{organisation_logo_width}}px;
+                    height: {{organisation_logo_height}}px;
+                    border: 0;
+                  "
+                />
+              </td>
+            </tr>
+            {{/organisation_logo}}
+            <tr>
+              <td>
+                <table
+                  role="presentation"
+                  width="100%"
+                  cellpadding="0"
+                  cellspacing="0"
+                  style="
+                    background-color: #f8f9fc;
+                    border: 1px solid #e1e4ea;
+                    border-radius: 12px;
+                    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.03);
+                  "
+                >
+                  {{{body}}}
+                  <tr>
+                    <td style="height: 20px; font-size: 0; line-height: 0">
+                      &nbsp;
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding: 16px 4px 0 4px">
+                {{#footer}}
+                <p
+                  style="
+                    margin: 0;
+                    font-size: 12px;
+                    line-height: 18px;
+                    color: #818898;
+                  "
+                >
+                  {{footer}}
+                  <a
+                    href="{{settings_url}}"
+                    style="color: #505662; text-decoration: underline"
+                    >Notification settings</a
+                  >
+                </p>
+                {{/footer}}
+                {{#organisation_name}}
+                <p
+                  style="
+                    margin: 8px 0 0 0;
+                    font-size: 12px;
+                    line-height: 18px;
+                    color: #818898;
+                  "
+                >
+                  Sent by {{organisation_name}} via Laterite
+                </p>
+                {{/organisation_name}}
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>
