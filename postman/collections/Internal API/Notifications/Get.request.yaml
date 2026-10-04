@@ -1,0 +1,7 @@
+$kind: http-request
+url: "{{host}}/api/internal/notifications?limit=10&offset=0"
+method: GET
+queryParams:
+  limit: "10"
+  offset: "0"
+order: 500

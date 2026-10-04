@@ -1,0 +1,4 @@
+$kind: http-request
+url: "{{host}}/api/internal/notifications/unread-count"
+method: GET
+order: 600
