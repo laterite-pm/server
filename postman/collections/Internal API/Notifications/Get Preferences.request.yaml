@@ -1,0 +1,4 @@
+$kind: http-request
+url: "{{host}}/api/internal/notifications/preferences"
+method: GET
+order: 750
