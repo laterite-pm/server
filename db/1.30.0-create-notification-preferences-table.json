@@ -1,0 +1,219 @@
+{
+  "createtable": {
+    "lt_notification_preferences": {
+      "primary_key": "notification_preference_id",
+      "notification_preference_id": {
+        "generated": "BY DEFAULT",
+        "type": "INTEGER"
+      },
+      "notification_preference_user_id": {
+        "type": "UUID"
+      },
+      "notification_preference_type": {
+        "length": 50,
+        "null": true,
+        "type": "VARCHAR"
+      },
+      "notification_preference_scope": {
+        "length": 50,
+        "null": true,
+        "type": "VARCHAR"
+      },
+      "notification_preference_scope_associated_id": {
+        "null": true,
+        "type": "UUID"
+      },
+      "notification_preference_channel": {
+        "type": "VARCHAR",
+        "length": 20
+      },
+      "notification_preference_enabled": {
+        "type": "BOOLEAN"
+      },
+      "check": [
+        {
+          "name": "lt_notification_preferences_type_requires_scope",
+          "condition": {
+            "type": "or",
+            "conditions": [
+              {
+                "type": "is_not_null",
+                "column": "notification_preference_scope"
+              },
+              {
+                "type": "is_null",
+                "column": "notification_preference_type"
+              }
+            ]
+          }
+        },
+        {
+          "name": "lt_notification_preferences_associated_id_requires_scope",
+          "condition": {
+            "type": "or",
+            "conditions": [
+              {
+                "type": "is_not_null",
+                "column": "notification_preference_scope"
+              },
+              {
+                "type": "is_null",
+                "column": "notification_preference_scope_associated_id"
+              }
+            ]
+          }
+        }
+      ],
+      "foreign_key": [
+        {
+          "name": "lt_notification_preferences_user_fkey",
+          "from": "notification_preference_user_id",
+          "to": "user_id",
+          "references": "lt_users",
+          "on_delete": "cascade"
+        },
+        {
+          "name": "lt_notification_preferences_scope_associated_fkey",
+          "from": "notification_preference_scope_associated_id",
+          "to": "resource_id",
+          "references": "lt_resources",
+          "on_delete": "cascade"
+        }
+      ],
+      "index": [
+        {
+          "name": "idx_notification_preferences_user_global",
+          "columns": [
+            "notification_preference_user_id",
+            "notification_preference_channel"
+          ],
+          "unique": true,
+          "condition": {
+            "type": "is_null",
+            "column": "notification_preference_scope"
+          }
+        },
+        {
+          "name": "idx_notification_preferences_user_scope",
+          "columns": [
+            "notification_preference_user_id",
+            "notification_preference_scope",
+            "notification_preference_channel"
+          ],
+          "unique": true,
+          "condition": {
+            "type": "and",
+            "conditions": [
+              {
+                "type": "is_not_null",
+                "column": "notification_preference_scope"
+              },
+              {
+                "type": "is_null",
+                "column": "notification_preference_scope_associated_id"
+              },
+              {
+                "type": "is_null",
+                "column": "notification_preference_type"
+              }
+            ]
+          }
+        },
+        {
+          "name": "idx_notification_preferences_user_scope_resource",
+          "columns": [
+            "notification_preference_user_id",
+            "notification_preference_scope",
+            "notification_preference_scope_associated_id",
+            "notification_preference_channel"
+          ],
+          "unique": true,
+          "condition": {
+            "type": "and",
+            "conditions": [
+              {
+                "type": "is_not_null",
+                "column": "notification_preference_scope"
+              },
+              {
+                "type": "is_not_null",
+                "column": "notification_preference_scope_associated_id"
+              },
+              {
+                "type": "is_null",
+                "column": "notification_preference_type"
+              }
+            ]
+          }
+        },
+        {
+          "name": "idx_notification_preferences_user_scope_type",
+          "columns": [
+            "notification_preference_user_id",
+            "notification_preference_scope",
+            "notification_preference_type",
+            "notification_preference_channel"
+          ],
+          "unique": true,
+          "condition": {
+            "type": "and",
+            "conditions": [
+              {
+                "type": "is_not_null",
+                "column": "notification_preference_scope"
+              },
+              {
+                "type": "is_null",
+                "column": "notification_preference_scope_associated_id"
+              },
+              {
+                "type": "is_not_null",
+                "column": "notification_preference_type"
+              }
+            ]
+          }
+        },
+        {
+          "name": "idx_notification_preferences_user_scope_resource_type",
+          "columns": [
+            "notification_preference_user_id",
+            "notification_preference_scope",
+            "notification_preference_scope_associated_id",
+            "notification_preference_type",
+            "notification_preference_channel"
+          ],
+          "unique": true,
+          "condition": {
+            "type": "and",
+            "conditions": [
+              {
+                "type": "is_not_null",
+                "column": "notification_preference_scope"
+              },
+              {
+                "type": "is_not_null",
+                "column": "notification_preference_scope_associated_id"
+              },
+              {
+                "type": "is_not_null",
+                "column": "notification_preference_type"
+              }
+            ]
+          }
+        },
+        {
+          "name": "idx_notification_preferences_user",
+          "columns": ["notification_preference_user_id"]
+        },
+        {
+          "name": "idx_notification_preferences_resource",
+          "columns": ["notification_preference_scope_associated_id"],
+          "condition": {
+            "type": "is_not_null",
+            "column": "notification_preference_scope_associated_id"
+          }
+        }
+      ]
+    }
+  }
+}
