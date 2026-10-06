@@ -1,0 +1,7 @@
+$kind: http-request
+name: Accept
+url: "{{host}}/api/internal/invites/:invite_id/accept"
+method: POST
+pathVariables:
+  invite_id: ""
+order: 2000
