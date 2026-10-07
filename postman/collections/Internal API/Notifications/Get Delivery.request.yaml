@@ -1,0 +1,8 @@
+$kind: http-request
+url: "{{host}}/api/internal/notifications/delivery/:delivery_id"
+method: GET
+pathVariables:
+  - key: delivery_id
+    value: cd21f7cf-273b-41f8-8371-83bb0c8395a2
+    description: ""
+order: 550
