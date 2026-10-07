@@ -1,0 +1,7 @@
+$kind: http-request
+name: Permissions
+url: "{{host}}/api/internal/roles/permissions?role_id="
+method: GET
+queryParams:
+  role_id: ""
+order: 4000

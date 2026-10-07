@@ -1,0 +1,10 @@
+$kind: http-request
+name: Get
+url: "{{host}}/api/internal/roles?role_name=&role_association_type=&role_associated_id="
+method: GET
+queryParams:
+  role_name: ""
+  role_association_type: ""
+  role_associated_id: ""
+description: Returns roles with role_id, role_name, and nullable role_association_type.
+order: 2000
