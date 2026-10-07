@@ -1,0 +1,30 @@
+                  <tr>
+                    <td style="padding: 20px 24px 0 24px;">
+                      <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                        <tr>
+                          <td width="28" valign="top" style="width: 28px; padding: 0 12px 0 0;">
+                            <table role="presentation" cellpadding="0" cellspacing="0">
+                              <tr>
+                                <td
+                                  align="center"
+                                  valign="middle"
+                                  style="width: 28px; height: 28px; border-radius: 14px; background-color: {{avatar_bg}}; color: {{avatar_fg}}; font-size: 10px; line-height: 28px; font-weight: 600;"
+                                >
+                                  {{actor_initials}}
+                                </td>
+                              </tr>
+                            </table>
+                          </td>
+                          <td valign="middle">
+                            <p style="margin: 0; font-size: 14px; line-height: 20px; color: #363d49;">
+                              <span style="font-weight: 500;">{{actor_name}}</span> {{action}}
+                              <a class="subject-link" href="{{subject_url}}" style="font-weight: 700; color: #363d49; text-decoration: none;">{{subject}}</a>
+                            </p>
+{{#detail}}
+                            <p style="margin: 2px 0 0; font-size: 12px; line-height: 18px; color: #505662;">{{detail}}</p>
+{{/detail}}
+                          </td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
