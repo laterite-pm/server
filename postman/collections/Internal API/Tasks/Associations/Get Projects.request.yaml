@@ -1,0 +1,7 @@
+$kind: http-request
+url: "{{host}}/api/internal/tasks/:task_id/associations/projects"
+method: GET
+description: Returns all project association IDs for a task. Requires access to the task.
+pathVariables:
+  task_id: "{{task_id}}"
+order: 3000
