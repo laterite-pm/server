@@ -1,0 +1,19 @@
+$kind: http-request
+name: Set
+url: "{{host}}/api/internal/users/:user_id/roles?associated_id="
+method: PUT
+description: Replaces the user's entire role set; send an empty array to clear all roles.
+pathVariables:
+  user_id: ""
+queryParams:
+  associated_id: ""
+body:
+  type: json
+  content: |-
+    [
+        {
+            "role_id": "",
+            "role_associated_id": null
+        }
+    ]
+order: 1000

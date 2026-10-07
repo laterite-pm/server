@@ -1,0 +1,9 @@
+$kind: http-request
+name: Get
+url: "{{host}}/api/internal/users/:user_id/roles?associated_id="
+method: GET
+pathVariables:
+  user_id: ""
+queryParams:
+  associated_id: ""
+order: 500
