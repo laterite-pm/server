@@ -1,0 +1,6 @@
+$kind: http-request
+url: "{{host}}/api/internal/auth/me/permissions?associated_id="
+method: GET
+queryParams:
+  associated_id: ""
+order: 3500
