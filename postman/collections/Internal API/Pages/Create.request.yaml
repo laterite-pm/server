@@ -1,0 +1,16 @@
+$kind: http-request
+url: "{{host}}/api/internal/pages/create"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+        "association_type": "project",
+        "associated_id": "b3eb2894-ec5c-48e0-a483-d69a02219fd6",
+        "page_title": "Planner",
+        "page_type": "planner",
+        "page_icon": "check",
+        "page_visibility": 0,
+        "page_meta": {}
+    }
+order: 2000

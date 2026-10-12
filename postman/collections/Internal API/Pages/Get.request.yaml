@@ -1,0 +1,9 @@
+$kind: http-request
+url: "{{host}}/api/internal/pages?association_type=project&associated_id=&search=&columns=page_id,page_title,page_icon,page_visibility,page_type,page_meta,page_order_key"
+method: GET
+queryParams:
+  association_type: project
+  associated_id: ""
+  search: ""
+  columns: page_id,page_title,page_icon,page_visibility,page_type,page_meta,page_order_key
+order: 500
