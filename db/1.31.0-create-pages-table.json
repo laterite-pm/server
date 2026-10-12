@@ -1,0 +1,73 @@
+{
+  "createtable": {
+    "lt_pages": {
+      "primary_key": "page_id",
+      "page_id": {
+        "type": "UUID",
+        "default": "gen_random_uuid()"
+      },
+      "page_title": {
+        "length": 255,
+        "type": "VARCHAR"
+      },
+      "page_icon": {
+        "length": 100,
+        "null": true,
+        "type": "VARCHAR"
+      },
+      "page_visibility": {
+        "default": 0,
+        "type": "INTEGER"
+      },
+      "page_type": {
+        "length": 50,
+        "type": "VARCHAR"
+      },
+      "page_meta": {
+        "null": true,
+        "type": "JSONB"
+      },
+      "page_order_key": {
+        "length": 50,
+        "type": "VARCHAR"
+      },
+      "page_association_type": {
+        "length": 50,
+        "type": "VARCHAR"
+      },
+      "page_associated_id": {
+        "type": "UUID"
+      },
+      "page_user_id": {
+        "null": true,
+        "type": "UUID"
+      },
+      "page_created": {
+        "default": "CURRENT_TIMESTAMP",
+        "type": "TIMESTAMPTZ"
+      },
+      "foreign_key": [
+        {
+          "name": "lt_pages_page_associated_id_fkey",
+          "from": "page_associated_id",
+          "to": "resource_id",
+          "references": "lt_resources",
+          "on_delete": "cascade"
+        },
+        {
+          "name": "lt_pages_page_user_id_fkey",
+          "from": "page_user_id",
+          "to": "user_id",
+          "references": "lt_users",
+          "on_delete": "set null"
+        }
+      ],
+      "index": [
+        {
+          "name": "idx_pages_associated",
+          "columns": ["page_association_type", "page_associated_id"]
+        }
+      ]
+    }
+  }
+}
