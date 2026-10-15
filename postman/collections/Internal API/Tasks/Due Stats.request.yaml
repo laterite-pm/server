@@ -1,0 +1,9 @@
+$kind: http-request
+name: Due Stats
+url: "{{host}}/api/internal/tasks/stats/due"
+method: GET
+queryParams:
+  - key: days
+    value: "7"
+    disabled: true
+order: 15001
