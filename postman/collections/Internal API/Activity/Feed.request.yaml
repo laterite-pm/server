@@ -1,0 +1,12 @@
+$kind: http-request
+name: Feed
+url: "{{host}}/api/internal/activity/feed"
+method: GET
+queryParams:
+  - key: limit
+    value: "25"
+    disabled: true
+  - key: offset
+    value: "0"
+    disabled: true
+order: 2000
