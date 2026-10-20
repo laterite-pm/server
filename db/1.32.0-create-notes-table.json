@@ -1,0 +1,30 @@
+{
+  "createtable": {
+    "lt_notes": {
+      "primary_key": "note_id",
+      "note_id": {
+        "type": "UUID"
+      },
+      "note_size": {
+        "type": "BIGINT"
+      },
+      "note_preview": {
+        "length": 500,
+        "type": "VARCHAR"
+      },
+      "note_content": {
+        "null": true,
+        "type": "JSONB"
+      },
+      "foreign_key": [
+        {
+          "name": "lt_notes_note_id_fkey",
+          "from": "note_id",
+          "to": "file_id",
+          "references": "lt_files",
+          "on_delete": "cascade"
+        }
+      ]
+    }
+  }
+}
