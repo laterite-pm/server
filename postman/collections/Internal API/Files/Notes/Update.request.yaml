@@ -1,0 +1,43 @@
+$kind: http-request
+name: Update
+url: "{{host}}/api/internal/files/notes/:file_id/update"
+method: PUT
+pathVariables:
+  - key: file_id
+    value: ace03a55-aead-46f3-ae74-97574c10fc7b
+body:
+  type: json
+  content: |-
+    {
+      "file_name": "Updated note",
+      "note_content": {
+        "root": {
+          "type": "root",
+          "format": "",
+          "indent": 0,
+          "version": 1,
+          "children": [
+            {
+              "type": "paragraph",
+              "format": "",
+              "indent": 0,
+              "version": 1,
+              "children": [
+                {
+                  "mode": "normal",
+                  "text": "Updated note text",
+                  "type": "text",
+                  "style": "",
+                  "detail": 0,
+                  "format": 0,
+                  "version": 1
+                }
+              ],
+              "direction": "ltr"
+            }
+          ],
+          "direction": "ltr"
+        }
+      }
+    }
+order: 4000
