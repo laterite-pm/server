@@ -1,0 +1,31 @@
+$kind: http-request
+name: Update Organisation
+url: "{{host}}/api/internal/settings/organisation/update"
+method: PUT
+description: Multipart update of the organisation settings. name sets the name; default_theme sets the id of the theme new users start with; logo, logo_dark and favicon image files replace the current image; sending remove_logo, remove_logo_dark or remove_favicon unsets that image. Every auth_photo image file is added to the photos shown on the auth pages; every remove_auth_photo (file id) removes one. Omitted fields are unchanged. Returns the updated organisation settings.
+body:
+  type: formdata
+  content:
+    - key: name
+      type: text
+      value: ""
+    - key: logo
+      type: file
+      src: ""
+    - key: logo_dark
+      type: file
+      src: ""
+    - key: favicon
+      type: file
+      src: ""
+    - key: default_theme
+      type: text
+      value: "default"
+    - key: auth_photo
+      type: file
+      src: ""
+    - key: remove_auth_photo
+      type: text
+      value: ""
+      disabled: true
+order: 4000
