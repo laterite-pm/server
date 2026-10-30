@@ -1,0 +1,15 @@
+$kind: http-request
+name: Create
+url: "{{host}}/api/internal/email-invitations/create"
+method: POST
+description: Creates an invitation and emails its acceptance URL. Returns the invitation ID and expiry after SMTP accepts the email; the token is not returned. Requires configured mail delivery. For a project invitation, set association_type to "project" and associated_id to the project ID.
+body:
+  type: json
+  content: |-
+    {
+      "email": "person@example.com",
+      "association_type": null,
+      "associated_id": null,
+      "role_ids": ["8b7e1703-848f-475f-8a0f-284230827382"]
+    }
+order: 1000

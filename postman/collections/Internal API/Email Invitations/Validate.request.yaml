@@ -1,0 +1,11 @@
+$kind: http-request
+name: Validate
+url: "{{host}}/api/internal/email-invitations/validate"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+      "token": "{{invitation_token}}"
+    }
+order: 1000

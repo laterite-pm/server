@@ -1,0 +1,15 @@
+$kind: http-request
+name: Accept
+url: "{{host}}/api/internal/email-invitations/accept"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+      "token": "{{invitation_token}}",
+      "email": "person@example.com",
+      "first_name": "Alex",
+      "last_name": "Smith",
+      "password": "example-password-123"
+    }
+order: 2000
