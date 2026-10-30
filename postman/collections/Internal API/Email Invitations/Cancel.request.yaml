@@ -1,0 +1,8 @@
+$kind: http-request
+name: Cancel
+url: "{{host}}/api/internal/email-invitations/:email_invitation_id"
+method: DELETE
+description: Deletes a pending invitation. Requires the permissions needed to create the invitation.
+pathVariables:
+  email_invitation_id: ""
+order: 5000
