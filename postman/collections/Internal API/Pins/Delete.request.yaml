@@ -1,0 +1,6 @@
+$kind: http-request
+url: "{{host}}/api/internal/pins/:pin_id"
+method: DELETE
+pathVariables:
+  pin_id: ""
+order: 3000

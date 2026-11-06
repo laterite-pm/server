@@ -1,0 +1,13 @@
+$kind: http-request
+url: "{{host}}/api/internal/pins/:pin_id/set-order"
+method: PATCH
+pathVariables:
+  pin_id: ""
+body:
+  type: json
+  content: |-
+    {
+        "previous_order_key": "a0",
+        "next_order_key": "a1"
+    }
+order: 4000
