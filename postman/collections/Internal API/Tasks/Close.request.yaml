@@ -1,0 +1,6 @@
+$kind: http-request
+url: "{{host}}/api/internal/tasks/:task_id/close"
+method: PATCH
+pathVariables:
+  task_id: asdf
+order: 10500
