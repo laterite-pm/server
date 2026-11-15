@@ -1,0 +1,6 @@
+$kind: http-request
+url: "{{host}}/api/internal/users/:user_id/risk"
+method: GET
+pathVariables:
+  user_id: ""
+order: 4000
