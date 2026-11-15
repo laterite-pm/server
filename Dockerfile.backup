@@ -1,0 +1,39 @@
+# SPDX-FileCopyrightText: 2026 Wibo Kuipers
+# SPDX-License-Identifier: AGPL-3.0-only
+
+FROM rust:slim-bookworm AS builder
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y \
+    pkg-config \
+    libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY Cargo.toml Cargo.lock ./
+COPY crates/ ./crates/
+COPY src/ ./src/
+
+RUN cargo build --release -p laterite-backup
+
+FROM debian:bookworm-slim
+
+# pg_dump refuses to dump a server newer than itself, so this must be at least
+# the Postgres server's major version. Debian's own client package is too old.
+ARG PG_MAJOR=18
+
+RUN apt-get update && apt-get install -y \
+    ca-certificates \
+    curl \
+    libssl3 \
+    && install -d /usr/share/postgresql-common/pgdg \
+    && curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+        https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+    && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" \
+        > /etc/apt/sources.list.d/pgdg.list \
+    && apt-get update && apt-get install -y postgresql-client-${PG_MAJOR} \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /app/target/release/laterite-backup /usr/local/bin/laterite-backup
+
+CMD ["laterite-backup"]
