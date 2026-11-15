@@ -1,0 +1,58 @@
+{
+  "createtable": {
+    "lt_risk_events": {
+      "primary_key": "risk_event_id",
+      "risk_event_id": {
+        "type": "BIGSERIAL"
+      },
+      "risk_event_type": {
+        "length": 50,
+        "type": "VARCHAR"
+      },
+      "risk_event_user_id": {
+        "type": "UUID",
+        "null": true
+      },
+      "risk_event_ip": {
+        "length": 45,
+        "type": "VARCHAR",
+        "null": true
+      },
+      "risk_event_resource_id": {
+        "type": "UUID",
+        "null": true
+      },
+      "risk_event_meta": {
+        "type": "JSONB",
+        "null": true
+      },
+      "risk_event_date": {
+        "default": "CURRENT_TIMESTAMP",
+        "type": "TIMESTAMPTZ"
+      },
+      "foreign_key": [
+        {
+          "name": "lt_risk_events_user_id_fkey",
+          "from": "risk_event_user_id",
+          "to": "user_id",
+          "references": "lt_users",
+          "on_delete": "cascade"
+        }
+      ],
+      "index": [
+        {
+          "name": "idx_risk_events_user_date",
+          "columns": ["risk_event_user_id", "risk_event_date"]
+        },
+        {
+          "name": "idx_risk_events_ip_date",
+          "columns": ["risk_event_ip", "risk_event_date"]
+        },
+        {
+          "name": "idx_risk_events_date",
+          "columns": ["risk_event_date"]
+        }
+      ]
+    }
+  }
+}

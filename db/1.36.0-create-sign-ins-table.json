@@ -1,0 +1,42 @@
+{
+  "createtable": {
+    "lt_sign_ins": {
+      "primary_key": "sign_in_id",
+      "sign_in_id": {
+        "type": "BIGSERIAL"
+      },
+      "sign_in_user_id": {
+        "type": "UUID"
+      },
+      "sign_in_ip": {
+        "length": 45,
+        "type": "VARCHAR",
+        "null": true
+      },
+      "sign_in_country": {
+        "length": 2,
+        "type": "VARCHAR",
+        "null": true
+      },
+      "sign_in_date": {
+        "default": "CURRENT_TIMESTAMP",
+        "type": "TIMESTAMPTZ"
+      },
+      "foreign_key": [
+        {
+          "name": "lt_sign_ins_user_id_fkey",
+          "from": "sign_in_user_id",
+          "to": "user_id",
+          "references": "lt_users",
+          "on_delete": "cascade"
+        }
+      ],
+      "index": [
+        {
+          "name": "idx_sign_ins_user_date",
+          "columns": ["sign_in_user_id", "sign_in_date"]
+        }
+      ]
+    }
+  }
+}
