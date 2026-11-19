@@ -1,0 +1,23 @@
+$kind: http-request
+url: "{{host}}/api/internal/import/projects"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+        "name": "Imported project",
+        "data": {
+            "format_version": 1,
+            "project": {
+                "name": "Exported project",
+                "visibility": 0,
+                "created": "2026-01-01T00:00:00Z"
+            },
+            "statuses": [],
+            "fields": [],
+            "sections": [],
+            "pages": [],
+            "tasks": []
+        }
+    }
+order: 1000
