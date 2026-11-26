@@ -1,0 +1,8 @@
+$kind: http-request
+url: "{{host}}/api/internal/projects/:project_id/fields/:field_id/options/:option_id"
+method: DELETE
+pathVariables:
+  project_id: ""
+  field_id: ""
+  option_id: ""
+order: 3000

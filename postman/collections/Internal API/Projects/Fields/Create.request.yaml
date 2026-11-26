@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{host}}/api/internal/projects/:project_id/fields/create"
+method: POST
+description: field_config is optional and holds the settings of the field. A date field takes {"range": true} to hold a start and end date. A select or tags field takes {"option_order": "custom" | "alphabetical"}. The other field types have no settings.
+pathVariables:
+  project_id: ""
+body:
+  type: json
+  content: |-
+    {
+        "field_name": "Stage",
+        "field_type": "select",
+        "field_config": { "option_order": "alphabetical" }
+    }
+order: 2000

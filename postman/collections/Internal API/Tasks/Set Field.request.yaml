@@ -1,0 +1,16 @@
+$kind: http-request
+url: "{{host}}/api/internal/tasks/:task_id/set-field?field_id=&associated_id="
+method: PATCH
+description: value is JSON matching the type of the field, or null to clear it. A date field set to hold a range takes {"start": "...", "end": "..."}, with end optional.
+queryParams:
+  field_id: ""
+  associated_id: ""
+pathVariables:
+  task_id: ""
+body:
+  type: json
+  content: |-
+    {
+        "value": "In review"
+    }
+order: 12600

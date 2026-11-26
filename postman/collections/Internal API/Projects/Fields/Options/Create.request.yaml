@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{host}}/api/internal/projects/:project_id/fields/:field_id/options/create"
+method: POST
+pathVariables:
+  project_id: ""
+  field_id: ""
+body:
+  type: json
+  content: |-
+    {
+        "option_name": "In review",
+        "option_color": "#3b82f6",
+        "option_icon": "eye"
+    }
+order: 1000

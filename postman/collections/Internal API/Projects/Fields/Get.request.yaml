@@ -1,0 +1,6 @@
+$kind: http-request
+url: "{{host}}/api/internal/projects/:project_id/fields"
+method: GET
+pathVariables:
+  project_id: ""
+order: 1000
