@@ -1,0 +1,19 @@
+$kind: http-request
+url: "{{host}}/api/internal/auth/token/sso"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+        "code": "{{sso_code}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      if (pm.response.code === 200) {
+          let data = pm.response.json();
+          pm.environment.set("access_token", data.access_token);
+          pm.environment.set("refresh_token", data.refresh_token);
+      }
+    language: text/javascript
+order: 2500

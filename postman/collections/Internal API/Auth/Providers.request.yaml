@@ -1,0 +1,4 @@
+$kind: http-request
+url: "{{host}}/api/internal/auth/providers"
+method: GET
+order: 2750
