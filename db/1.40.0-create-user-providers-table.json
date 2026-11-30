@@ -1,0 +1,56 @@
+{
+  "createtable": {
+    "lt_user_providers": {
+      "primary_key": "user_provider_id",
+      "user_provider_id": {
+        "type": "UUID",
+        "default": "gen_random_uuid()"
+      },
+      "user_provider_user_id": {
+        "type": "UUID"
+      },
+      "user_provider_name": {
+        "length": 20,
+        "type": "VARCHAR"
+      },
+      "user_provider_subject": {
+        "length": 255,
+        "type": "VARCHAR"
+      },
+      "user_provider_created": {
+        "default": "CURRENT_TIMESTAMP",
+        "type": "TIMESTAMPTZ"
+      },
+      "user_provider_picture_file_id": {
+        "null": true,
+        "type": "UUID"
+      },
+      "user_provider_picture_hash": {
+        "length": 64,
+        "null": true,
+        "type": "VARCHAR"
+      },
+      "foreign_key": [
+        {
+          "name": "lt_user_providers_user_id_fkey",
+          "from": "user_provider_user_id",
+          "to": "user_id",
+          "references": "lt_users",
+          "on_delete": "cascade"
+        }
+      ],
+      "index": [
+        {
+          "name": "idx_user_providers_subject",
+          "columns": ["user_provider_name", "user_provider_subject"],
+          "unique": true
+        },
+        {
+          "name": "idx_user_providers_user",
+          "columns": ["user_provider_user_id", "user_provider_name"],
+          "unique": true
+        }
+      ]
+    }
+  }
+}
