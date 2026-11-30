@@ -1,0 +1,12 @@
+$kind: http-request
+name: Get Avatar
+url: "{{host}}/api/public/users/:user_id/avatar?variant=thumb"
+method: GET
+description: Serves the user's profile picture as an image, copied from their sign-in provider. `variant` defaults to thumb. Public, no authentication required. 404 when the user has no picture.
+pathVariables:
+  - key: user_id
+    value: "{{user_id}}"
+queryParams:
+  - key: variant
+    value: thumb
+order: 1000
