@@ -1,0 +1,157 @@
+# SPDX-FileCopyrightText: 2026 Wibo Kuipers
+# SPDX-License-Identifier: AGPL-3.0-only
+
+# The values below work with docker-compose.yml. Options that are commented
+# out show their default, or an example where there is none.
+
+[database]
+host = "postgres"
+port = 5432
+username = "postgres"
+password = "test"
+database = "laterite_dev"
+# Prefix for all table names.
+table_prefix = "lt"
+
+[server]
+port = 9000
+# Where users reach the client. Used for links in emails and SSO redirects.
+app_url = "http://localhost:2809"
+# Where this server is reachable from outside. Defaults to app_url.
+server_url = "http://localhost:9000"
+# Origins allowed to call the API from a browser (CORS).
+allowed_origins = ["http://localhost:2809"]
+
+[log]
+# Directory for the log files. Default: /var/log/laterite
+location = "./logs"
+# Also write an access log. Leave off if a reverse proxy already keeps one.
+access_log = true
+
+[auth]
+# Signing key for access tokens, created on first start.
+# Default: /etc/laterite/ek.der
+key_file = "./auth_keys.der"
+# A session ends after this long without use.
+# session_idle_hours = 24
+# A session ends this long after sign-in, used or not.
+# session_max_days = 30
+
+# Google sign-in is on when client_id and client_secret are set.
+# Redirect URI to register: <server_url>/api/sso/google/callback
+[auth.google]
+# client_id = ""
+# client_secret = ""
+# Accounts on these domains must sign in with Google and can no longer use a
+# password.
+allowed_domains = ["example.com"]
+# Create an account on a first sign-in with an unknown email address.
+create_accounts = true
+# New accounts stay pending until a user with users:create approves them.
+require_approval = true
+# Remove the stored password when an account signs in with Google.
+remove_password = true
+# Let a first Google sign-in take over an existing account with the same
+# email address. Refused when off.
+link_existing_accounts = true
+
+# GitHub sign-in is on when client_id and client_secret are set.
+# Callback URL to register: <server_url>/api/sso/github/callback
+[auth.github]
+# client_id = ""
+# client_secret = ""
+# Anyone can have a GitHub account, so think twice before turning this on.
+create_accounts = true
+require_approval = false
+remove_password = false
+link_existing_accounts = false
+
+[storage]
+# "disk", "s3" or "gcs"
+backend = "gcs"
+# Directory for the disk backend. Default: /var/lib/laterite/storage
+location = "./storage"
+# Keep the uploaded image next to the resized versions.
+store_original_images = true
+# Not used yet.
+# store_original_videos = false
+# Nightly deletion of stored files that no database row references anymore.
+purge_orphaned_blobs = true
+
+# Works with any S3-compatible service. Values left out fall back to the
+# AWS_* environment variables.
+[storage.s3]
+bucket = "laterite"
+region = "us-east-1"
+# Only for S3-compatible services. AWS derives it from the region.
+endpoint = "http://minio:9000"
+access_key_id = "laterite"
+secret_access_key = "laterite-dev-secret"
+# Address the bucket as <endpoint>/<bucket> instead of <bucket>.<endpoint>.
+path_style = true
+
+# Without service_account_path the Google application default credentials
+# are used. The key below points at the fake-gcs-server container.
+[storage.gcs]
+bucket = "laterite"
+service_account_path = "./gcs-emulator-key.json"
+
+# Leave out smtp_host and smtp_port to run without email.
+[mail]
+smtp_host = "mailpit"
+smtp_port = 1025
+# smtp_user = ""
+# smtp_pass = ""
+from = "noreply@laterite.app"
+
+[queue]
+# Only "postgres" works. "redis" is not implemented yet.
+backend = "postgres"
+# How often workers look for new jobs.
+poll_interval_ms = 1000
+# Tries before a job is marked as failed.
+max_attempts = 3
+# redis_url = "redis://localhost:6379"
+
+[projects]
+# Default: true
+allow_public_projects = false
+# Days a deleted project stays in the trash. Default: 30
+trash_retention_days = 10
+
+[tasks]
+# Days a deleted task stays in the trash. Default: 14
+trash_retention_days = 10
+
+# Scores users and IP addresses on suspicious activity.
+[risk]
+# enabled = true
+# When false, nothing is blocked. The server only logs what it would have
+# blocked. Default: false
+enforce = true
+# Read the client IP from Forwarded / X-Forwarded-For. Only safe behind a
+# proxy that overwrites those headers.
+# trust_forwarded_headers = false
+# Proxy header with the client's ISO country code. Location scoring is off
+# without it.
+# country_header = "CF-IPCountry"
+# Minutes of activity a score is based on.
+# window_minutes = 60
+# Score from which a user or IP is flagged, and from which it is blocked.
+# flag_threshold = 50
+# block_threshold = 100
+# Sign-in is refused after this many failed attempts within the window.
+# max_failed_sign_ins = 10
+# failed_sign_in_window_minutes = 15
+# Days to keep risk events and sign-in records.
+# event_retention_days = 30
+# sign_in_retention_days = 90
+
+# Used by laterite-backup and `laterite db dump`.
+[backup]
+# Default: /var/lib/laterite/backups
+location = "./backups"
+# Daily run times as HH:MM, in UTC.
+# times = ["02:00"]
+# Days to keep dumps. 0 keeps them all.
+# retention_days = 14
