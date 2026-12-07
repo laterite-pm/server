@@ -66,7 +66,7 @@ jobs:
       - name: Package
         shell: bash
         run: |
-          name="laterite-server-$GITHUB_REF_NAME-${{ matrix.name }}"
+          name="laterite-$GITHUB_REF_NAME-${{ matrix.name }}"
           mkdir "$name"
           cp target/release/laterite-server target/release/laterite target/release/laterite-backup "$name/"
           cp -r LICENSE README.md config.example.toml db "$name/"
@@ -75,7 +75,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: binaries-${{ matrix.name }}
-          path: laterite-server-*.tar.gz
+          path: laterite-*.tar.gz
           if-no-files-found: error
 
   docker:
