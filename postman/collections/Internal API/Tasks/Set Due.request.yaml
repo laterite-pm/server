@@ -1,0 +1,13 @@
+$kind: http-request
+url: "{{host}}/api/internal/tasks/:task_id/set-due"
+method: PATCH
+pathVariables:
+  task_id: asdf
+body:
+  type: json
+  content: |-
+    {
+        "task_due_start": "2026-01-01T00:00:00Z",
+        "task_due_end": "2026-01-02T00:00:00Z"
+    }
+order: 11500

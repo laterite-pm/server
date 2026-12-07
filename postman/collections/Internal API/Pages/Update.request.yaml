@@ -1,0 +1,13 @@
+$kind: http-request
+url: "{{host}}/api/internal/pages/:page_id/update"
+method: PUT
+pathVariables:
+  page_id: ""
+body:
+  type: json
+  content: |-
+    {
+        "page_title": "Roadmap",
+        "page_visibility": 1
+    }
+order: 3000

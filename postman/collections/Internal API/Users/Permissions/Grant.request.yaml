@@ -1,0 +1,17 @@
+$kind: http-request
+url: "{{host}}/api/internal/users/:user_id/permissions/grant?associated_id="
+method: POST
+pathVariables:
+  user_id: ""
+queryParams:
+  associated_id: ""
+body:
+  type: json
+  content: |-
+    [
+        {
+            "permission": "projects:read",
+            "resource_id": null
+        }
+    ]
+order: 1000

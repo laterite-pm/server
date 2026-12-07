@@ -1,0 +1,11 @@
+$kind: http-request
+url: "{{host}}/api/internal/pins/create"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+        "associated_id": "BLsDHEbCFGzIWiBUUYHY",
+        "pin_type": "project"
+    }
+order: 2000

@@ -1,0 +1,14 @@
+$kind: http-request
+name: Create
+url: "{{host}}/api/internal/invites/create"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+      "invite_association_type": "project",
+      "invite_associated_id": "8b7e1703-848f-475f-8a0f-284230827382",
+      "invite_user_ids": ["8b7e1703-848f-475f-8a0f-284230827382"],
+      "invite_role_ids": ["8b7e1703-848f-475f-8a0f-284230827382"]
+    }
+order: 1000

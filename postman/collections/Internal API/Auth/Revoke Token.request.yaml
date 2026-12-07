@@ -1,0 +1,10 @@
+$kind: http-request
+url: "{{host}}/api/internal/auth/token/revoke"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+        "refresh_token": "{{refresh_token}}"
+    }
+order: 2200

@@ -1,0 +1,13 @@
+$kind: http-request
+url: "{{host}}/api/internal/tasks/:task_id/set-order"
+method: PATCH
+pathVariables:
+  task_id: JARbCYZGq
+body:
+  type: json
+  content: |-
+    {
+        "order_key": "asdf",
+        "associated_id": "user1"
+    }
+order: 11000

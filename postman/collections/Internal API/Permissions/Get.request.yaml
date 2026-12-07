@@ -1,0 +1,13 @@
+$kind: http-request
+url: "{{host}}/api/internal/permissions?shape=grouped&scope=global"
+method: GET
+queryParams:
+  - key: shape
+    value: grouped
+    disabled: false
+    description: ""
+  - key: scope
+    value: global
+    disabled: false
+    description: "global (default) or project"
+order: 1776269321738

@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: 2026 Wibo Kuipers
+# SPDX-License-Identifier: AGPL-3.0-only
+
+[package]
+name = "laterite-stats"
+version = "0.1.0"
+edition = "2021"
+license.workspace = true
+
+[lib]
+name = "laterite_stats"
+path = "src/lib.rs"
+
+[dependencies]
+laterite-core = { path = "../core" }
+serde = { version = "1.0.217", features = ["derive"] }
+sqlx = { version = "0.8.3", features = [ "runtime-tokio", "tls-native-tls", "postgres", "chrono", "uuid" ] }
+chrono = { version = "0.4.39", features = ["serde"] }
+uuid = { version = "1.18.1", features = ["serde", "v4"] }

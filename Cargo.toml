@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Wibo Kuipers
+# SPDX-License-Identifier: AGPL-3.0-only
+
+[package]
+name = "laterite-server"
+version = "0.1.0"
+edition = "2021"
+license.workspace = true
+
+[workspace]
+members = ["crates/core", "crates/api", "crates/cli", "crates/stats", "crates/backup", "crates/macros"]
+
+[workspace.package]
+license = "AGPL-3.0-only"
+
+# The binary is a thin entrypoint: parse args and hand off to the api crate,
+# which owns all actix/HTTP code. No actix dependencies live here.
+[dependencies]
+laterite-api = { path = "crates/api" }
+clap = { version = "4.5.1", features = ["derive"] }

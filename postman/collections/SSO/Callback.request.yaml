@@ -1,0 +1,9 @@
+$kind: http-request
+url: "{{host}}/api/sso/:provider/callback"
+method: GET
+pathVariables:
+  provider: google
+queryParams:
+  code: "{{sso_provider_code}}"
+  state: "{{sso_state}}"
+order: 2000

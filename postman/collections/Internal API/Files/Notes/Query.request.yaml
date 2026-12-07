@@ -1,0 +1,25 @@
+$kind: http-request
+name: Query
+url: "{{host}}/api/internal/files/notes"
+method: GET
+queryParams:
+  - key: associated_id
+    value: ""
+  - key: association_type
+    value: project
+  - key: search
+    value: ""
+    disabled: true
+  - key: order_by
+    value: file_created
+    disabled: true
+  - key: order
+    value: desc
+    disabled: true
+  - key: limit
+    value: "20"
+    disabled: true
+  - key: offset
+    value: "0"
+    disabled: true
+order: 2000

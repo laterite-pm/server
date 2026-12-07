@@ -1,0 +1,6 @@
+$kind: http-request
+url: "{{host}}/api/internal/users/:user_id/block"
+method: POST
+pathVariables:
+  user_id: ""
+order: 5000

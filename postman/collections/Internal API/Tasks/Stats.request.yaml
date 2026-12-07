@@ -1,0 +1,11 @@
+$kind: http-request
+name: Stats
+url: "{{host}}/api/internal/tasks/stats"
+method: GET
+queryParams:
+  - key: metric
+    value: open
+  - key: days
+    value: "10"
+    disabled: true
+order: 15000

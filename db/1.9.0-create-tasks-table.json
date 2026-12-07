@@ -1,0 +1,50 @@
+{
+  "createtable": {
+    "lt_tasks": {
+      "primary_key": "task_id",
+      "task_closed": {
+        "type": "TIMESTAMPTZ",
+        "null": true
+      },
+      "task_created": {
+        "default": "CURRENT_TIMESTAMP",
+        "type": "TIMESTAMPTZ"
+      },
+      "task_description": {
+        "null": true,
+        "type": "JSONB"
+      },
+      "task_due_end": {
+        "null": true,
+        "type": "TIMESTAMPTZ"
+      },
+      "task_due_start": {
+        "null": true,
+        "type": "TIMESTAMPTZ"
+      },
+      "task_id": {
+        "type": "UUID"
+      },
+      "task_name": {
+        "length": 500,
+        "type": "VARCHAR"
+      },
+      "task_trashed": {
+        "null": true,
+        "type": "TIMESTAMPTZ"
+      },
+      "task_creator_id": {
+        "type": "UUID"
+      },
+      "foreign_key": [
+        {
+          "name": "lt_tasks_task_id_fkey",
+          "from": "task_id",
+          "to": "resource_id",
+          "references": "lt_resources",
+          "on_delete": "cascade"
+        }
+      ]
+    }
+  }
+}

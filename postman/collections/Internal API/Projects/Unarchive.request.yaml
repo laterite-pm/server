@@ -1,0 +1,6 @@
+$kind: http-request
+url: "{{host}}/api/internal/projects/:project_id/unarchive"
+method: PATCH
+pathVariables:
+  project_id: deb68123-b3f1-45dd-80df-488618b09674
+order: 2300

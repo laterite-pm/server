@@ -1,0 +1,13 @@
+$kind: http-request
+url: "{{host}}/api/internal/tasks/sections/:section_id/set-order"
+method: PATCH
+pathVariables:
+  section_id: 319d8845-764b-4450-b9d3-110d0613e2e2
+body:
+  type: json
+  content: |-
+    {
+        "order_key": "asdf",
+        "associated_id": "user1"
+    }
+order: 5000

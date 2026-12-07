@@ -1,0 +1,89 @@
+{
+  "createtable": {
+    "lt_email_invitations": {
+      "primary_key": "email_invitation_id",
+      "email_invitation_id": {
+        "type": "UUID",
+        "default": "gen_random_uuid()"
+      },
+      "email_invitation_email": {
+        "length": 100,
+        "type": "VARCHAR"
+      },
+      "email_invitation_token_hash": {
+        "length": 64,
+        "type": "VARCHAR",
+        "unique": true
+      },
+      "email_invitation_invited_by": {
+        "type": "UUID"
+      },
+      "email_invitation_association_type": {
+        "length": 50,
+        "type": "VARCHAR",
+        "null": true
+      },
+      "email_invitation_associated_id": {
+        "type": "UUID",
+        "null": true
+      },
+      "email_invitation_meta": {
+        "type": "JSONB",
+        "null": true
+      },
+      "email_invitation_status": {
+        "default": "pending",
+        "length": 20,
+        "type": "VARCHAR"
+      },
+      "email_invitation_created": {
+        "default": "CURRENT_TIMESTAMP",
+        "type": "TIMESTAMPTZ"
+      },
+      "email_invitation_expires": {
+        "type": "TIMESTAMPTZ"
+      },
+      "email_invitation_accepted_by": {
+        "type": "UUID",
+        "null": true
+      },
+      "foreign_key": [
+        {
+          "name": "lt_email_invitations_invited_by_fkey",
+          "from": "email_invitation_invited_by",
+          "to": "user_id",
+          "references": "lt_users",
+          "on_delete": "cascade"
+        },
+        {
+          "name": "lt_email_invitations_associated_id_fkey",
+          "from": "email_invitation_associated_id",
+          "to": "resource_id",
+          "references": "lt_resources",
+          "on_delete": "cascade"
+        },
+        {
+          "name": "lt_email_invitations_accepted_by_fkey",
+          "from": "email_invitation_accepted_by",
+          "to": "user_id",
+          "references": "lt_users",
+          "on_delete": "set null"
+        }
+      ],
+      "index": [
+        {
+          "name": "idx_email_invitations_email_status",
+          "columns": ["email_invitation_email", "email_invitation_status"]
+        },
+        {
+          "name": "idx_email_invitations_associated",
+          "columns": ["email_invitation_association_type", "email_invitation_associated_id"]
+        },
+        {
+          "name": "idx_email_invitations_status_expires",
+          "columns": ["email_invitation_status", "email_invitation_expires"]
+        }
+      ]
+    }
+  }
+}

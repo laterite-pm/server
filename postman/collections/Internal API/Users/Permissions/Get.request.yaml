@@ -1,0 +1,8 @@
+$kind: http-request
+url: "{{host}}/api/internal/users/:user_id/permissions?associated_id="
+method: GET
+pathVariables:
+  user_id: ""
+queryParams:
+  associated_id: ""
+order: 500

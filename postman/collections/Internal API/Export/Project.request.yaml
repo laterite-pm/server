@@ -1,0 +1,6 @@
+$kind: http-request
+url: "{{host}}/api/internal/export/projects/:project_id"
+method: GET
+pathVariables:
+  project_id: deb68123-b3f1-45dd-80df-488618b09674
+order: 1000

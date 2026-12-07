@@ -1,0 +1,14 @@
+name: Laterite Local
+values:
+  - key: host
+    value: ''
+  - key: version
+    value: ''
+  - key: access_token
+    value: ''
+  - key: refresh_token
+    value: ''
+  - key: email
+    value: ''
+  - key: password
+    value: ''

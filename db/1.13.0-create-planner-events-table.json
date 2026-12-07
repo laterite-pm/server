@@ -1,0 +1,71 @@
+{
+  "createtable": {
+    "lt_planner_events": {
+      "primary_key": "event_id",
+      "event_id": {
+        "type": "UUID"
+      },
+      "event_name": {
+        "type": "TEXT"
+      },
+      "event_description": {
+        "null": true,
+        "type": "JSONB"
+      },
+      "event_start": {
+        "type": "TIMESTAMPTZ"
+      },
+      "event_end": {
+        "type": "TIMESTAMPTZ"
+      },
+      "event_all_day": {
+        "type": "BOOLEAN",
+        "default": false
+      },
+      "event_disallow_overlap": {
+        "type": "BOOLEAN",
+        "default": false
+      },
+      "event_created": {
+        "type": "TIMESTAMPTZ",
+        "default": "CURRENT_TIMESTAMP"
+      },
+      "event_resource_id": {
+        "type": "UUID",
+        "null": true
+      },
+      "event_resource_type": {
+        "length": 50,
+        "type": "VARCHAR",
+        "null": true
+      },
+      "check": [
+        {
+          "name": "events_valid_time",
+          "condition": {
+            "type": "comparison",
+            "op": ">",
+            "left": { "type": "column", "name": "event_end" },
+            "right": { "type": "column", "name": "event_start" }
+          }
+        }
+      ],
+      "foreign_key": [
+        {
+          "name": "lt_planner_events_event_id_fkey",
+          "from": "event_id",
+          "to": "resource_id",
+          "references": "lt_resources",
+          "on_delete": "cascade"
+        },
+        {
+          "name": "lt_planner_events_event_resource_id_fkey",
+          "from": "event_resource_id",
+          "to": "resource_id",
+          "references": "lt_resources",
+          "on_delete": "cascade"
+        }
+      ]
+    }
+  }
+}

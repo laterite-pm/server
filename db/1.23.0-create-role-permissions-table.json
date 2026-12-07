@@ -1,0 +1,28 @@
+{
+  "createtable": {
+    "lt_role_permissions": {
+      "primary_key": ["role_id", "permission"],
+      "role_id": {
+        "type": "UUID"
+      },
+      "permission": {
+        "type": "TEXT"
+      },
+      "foreign_key": [
+        {
+          "name": "lt_role_permissions_role_id_fkey",
+          "from": "role_id",
+          "to": "role_id",
+          "references": "lt_roles",
+          "on_delete": "cascade"
+        }
+      ],
+      "index": [
+        {
+          "name": "role_permissions_role_id_idx",
+          "columns": ["role_id"]
+        }
+      ]
+    }
+  }
+}

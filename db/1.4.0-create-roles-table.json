@@ -1,0 +1,50 @@
+{
+  "createtable": {
+    "lt_roles": {
+      "primary_key": "role_id",
+      "role_id": {
+        "type": "UUID",
+        "default": "gen_random_uuid()"
+      },
+      "role_name": {
+        "type": "TEXT",
+        "unique": true
+      },
+      "role_association_type": {
+        "type": "VARCHAR",
+        "null": true
+      },
+      "role_associated_id": {
+        "type": "UUID",
+        "null": true
+      },
+      "foreign_key": [
+        {
+          "name": "lt_roles_role_associated_id_fkey",
+          "from": "role_associated_id",
+          "to": "resource_id",
+          "references": "lt_resources",
+          "on_delete": "cascade"
+        }
+      ],
+      "check": [
+        {
+          "name": "lt_roles_associated_id_requires_type",
+          "condition": {
+            "type": "or",
+            "conditions": [
+              {
+                "type": "is_not_null",
+                "column": "role_association_type"
+              },
+              {
+                "type": "is_null",
+                "column": "role_associated_id"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

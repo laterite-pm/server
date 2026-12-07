@@ -1,0 +1,8 @@
+$kind: http-request
+url: "{{host}}/api/internal/export/tasks/:task_id?associated_id="
+method: GET
+queryParams:
+  associated_id: ""
+pathVariables:
+  task_id: asdf
+order: 2000

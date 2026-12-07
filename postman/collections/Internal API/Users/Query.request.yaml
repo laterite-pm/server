@@ -1,0 +1,8 @@
+$kind: http-request
+url: "{{host}}/api/internal/users?search=&columns=first_name,last_name,user_id&include_invited=false"
+method: GET
+queryParams:
+  search: ""
+  columns: first_name,last_name,user_id
+  include_invited: "false"
+order: 1000

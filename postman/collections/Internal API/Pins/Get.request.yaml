@@ -1,0 +1,7 @@
+$kind: http-request
+url: "{{host}}/api/internal/pins?pin_type=project&columns=pin_id,pin_associated_id"
+method: GET
+queryParams:
+  pin_type: project
+  columns: pin_id,pin_associated_id
+order: 1000

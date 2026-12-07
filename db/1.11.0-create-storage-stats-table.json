@@ -1,0 +1,27 @@
+{
+  "createtable": {
+    "lt_storage_stats": {
+      "primary_key": "storage_stat_associated_id",
+      "storage_stat_associated_id": {
+        "type": "UUID"
+      },
+      "storage_stat_total_size": {
+        "default": 0,
+        "type": "BIGINT"
+      },
+      "storage_stat_updated": {
+        "default": "CURRENT_TIMESTAMP",
+        "type": "TIMESTAMPTZ"
+      },
+      "foreign_key": [
+        {
+          "name": "lt_storage_stats_storage_stat_associated_id_fkey",
+          "from": "storage_stat_associated_id",
+          "to": "resource_id",
+          "references": "lt_resources",
+          "on_delete": "cascade"
+        }
+      ]
+    }
+  }
+}

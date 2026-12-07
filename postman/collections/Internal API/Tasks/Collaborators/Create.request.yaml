@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{host}}/api/internal/tasks/:task_id/collaborators/create"
+method: POST
+pathVariables:
+  task_id: 5xVIUbEIb
+body:
+  type: json
+  content: |-
+    {
+        "user_ids": [
+            "a125e944-3df8-4c13-a07e-f1de6e22facd"
+        ]
+    }
+order: 2000

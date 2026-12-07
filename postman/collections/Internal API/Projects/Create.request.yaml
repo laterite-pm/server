@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{host}}/api/internal/projects/create"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+
+            "project_name": "testing123",
+            "project_visibility": 1
+            // "project_status": 1
+      
+    }
+order: 3000

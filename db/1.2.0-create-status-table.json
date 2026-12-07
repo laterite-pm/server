@@ -1,0 +1,50 @@
+{
+  "createtable": {
+    "lt_status": {
+      "primary_key": "status_id",
+      "status_color": {
+        "length": 100,
+        "type": "VARCHAR"
+      },
+      "status_icon": {
+        "length": 20,
+        "null": true,
+        "type": "VARCHAR"
+      },
+      "status_id": {
+        "type": "UUID",
+        "default": "gen_random_uuid()"
+      },
+      "status_name": {
+        "length": 40,
+        "type": "VARCHAR"
+      },
+      "status_type": {
+        "length": 50,
+        "type": "VARCHAR"
+      },
+      "status_association_type": {
+        "length": 50,
+        "null": true,
+        "type": "VARCHAR"
+      },
+      "status_associated_id": {
+        "null": true,
+        "type": "UUID"
+      },
+      "status_is_final": {
+        "type": "BOOLEAN",
+        "default": false
+      },
+      "foreign_key": [
+        {
+          "name": "lt_status_status_associated_id_fkey",
+          "from": "status_associated_id",
+          "to": "resource_id",
+          "references": "lt_resources",
+          "on_delete": "cascade"
+        }
+      ]
+    }
+  }
+}

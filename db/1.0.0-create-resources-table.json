@@ -1,0 +1,15 @@
+{
+  "createextension": ["pgcrypto", "btree_gist"],
+  "createtable": {
+    "lt_resources": {
+      "primary_key": "resource_id",
+      "resource_id": {
+        "type": "UUID",
+        "default": "gen_random_uuid()"
+      },
+      "resource_type": {
+        "type": "VARCHAR"
+      }
+    }
+  }
+}

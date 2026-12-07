@@ -1,0 +1,21 @@
+$kind: http-request
+url: "{{host}}/api/internal/auth/token"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+        "email": "{{email}}",
+        "password": "{{password}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      // Parse the JSON response
+      let responseData = pm.response.json();
+
+      // Set the 'authToken' variable with the token value
+      pm.environment.set("access_token", responseData.access_token);
+      pm.environment.set("refresh_token", responseData.refresh_token);
+    language: text/javascript
+order: 4362207989071996

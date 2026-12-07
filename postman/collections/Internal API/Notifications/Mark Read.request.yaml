@@ -1,0 +1,6 @@
+$kind: http-request
+url: "{{host}}/api/internal/notifications/delivery/:delivery_id/read"
+method: PATCH
+pathVariables:
+  delivery_id: ""
+order: 700

@@ -1,0 +1,45 @@
+$kind: http-request
+name: Update
+url: "{{host}}/api/internal/tasks/:task_id/update"
+method: PUT
+pathVariables:
+  - key: task_id
+    value: d9afb02c-ca7c-41cf-85d3-a01f74d05bb6
+body:
+  type: json
+  content: |-
+    {
+        "task_name": "Updated task",
+        "task_description": {
+            "root": {
+                "type": "root",
+                "format": "",
+                "indent": 0,
+                "version": 1,
+                "children": [
+                    {
+                        "type": "paragraph",
+                        "format": "",
+                        "indent": 0,
+                        "version": 1,
+                        "children": [
+                            {
+                                "mode": "normal",
+                                "text": "Some placeholder text",
+                                "type": "text",
+                                "style": "",
+                                "detail": 0,
+                                "format": 0,
+                                "version": 1
+                            }
+                        ],
+                        "direction": null,
+                        "textStyle": "",
+                        "textFormat": 0
+                    }
+                ],
+                "direction": null
+            }
+        }
+    }
+order: 13000

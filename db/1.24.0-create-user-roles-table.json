@@ -1,0 +1,72 @@
+{
+  "createtable": {
+    "lt_user_roles": {
+      "primary_key": "user_role_id",
+      "user_role_id": {
+        "type": "UUID",
+        "default": "gen_random_uuid()"
+      },
+      "role_user_id": {
+        "type": "UUID"
+      },
+      "role_id": {
+        "type": "UUID"
+      },
+      "role_associated_id": {
+        "type": "UUID",
+        "null": true
+      },
+      "foreign_key": [
+        {
+          "name": "lt_user_roles_role_id_fkey",
+          "from": "role_id",
+          "to": "role_id",
+          "references": "lt_roles",
+          "on_delete": "cascade"
+        },
+        {
+          "name": "lt_user_roles_role_user_id_fkey",
+          "from": "role_user_id",
+          "to": "user_id",
+          "references": "lt_users",
+          "on_delete": "cascade"
+        },
+        {
+          "name": "lt_user_roles_role_associated_id_fkey",
+          "from": "role_associated_id",
+          "to": "resource_id",
+          "references": "lt_resources",
+          "on_delete": "cascade"
+        }
+      ],
+      "index": [
+        {
+          "name": "user_roles_role_user_id_idx",
+          "columns": ["role_user_id"]
+        },
+        {
+          "name": "user_roles_role_user_id_role_associated_id_idx",
+          "columns": ["role_user_id", "role_associated_id"]
+        },
+        {
+          "name": "user_roles_unique_global_idx",
+          "columns": ["role_user_id", "role_id"],
+          "unique": true,
+          "condition": {
+            "type": "is_null",
+            "column": "role_associated_id"
+          }
+        },
+        {
+          "name": "user_roles_unique_associated_idx",
+          "columns": ["role_user_id", "role_id", "role_associated_id"],
+          "unique": true,
+          "condition": {
+            "type": "is_not_null",
+            "column": "role_associated_id"
+          }
+        }
+      ]
+    }
+  }
+}

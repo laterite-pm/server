@@ -1,0 +1,68 @@
+{
+  "createtable": {
+    "lt_project_associations": {
+      "primary_key": "project_association_id",
+      "project_association_associated_id": {
+        "type": "UUID"
+      },
+      "project_association_created": {
+        "default": "CURRENT_TIMESTAMP",
+        "type": "TIMESTAMPTZ"
+      },
+      "project_association_id": {
+        "generated": "BY DEFAULT",
+        "type": "INTEGER"
+      },
+      "project_association_project_id": {
+        "type": "UUID"
+      },
+      "project_association_type": {
+        "length": 50,
+        "type": "VARCHAR"
+      },
+      "foreign_key": [
+        {
+          "name": "lt_project_associations_project_association_associated_id_fkey",
+          "from": "project_association_associated_id",
+          "to": "resource_id",
+          "references": "lt_resources",
+          "on_delete": "cascade"
+        },
+        {
+          "name": "lt_project_associations_project_association_project_id_fkey",
+          "from": "project_association_project_id",
+          "to": "project_id",
+          "references": "lt_projects",
+          "on_delete": "cascade"
+        }
+      ],
+      "index": [
+        {
+          "name": "idx_project_user_association",
+          "columns": [
+            "project_association_associated_id",
+            "project_association_project_id"
+          ],
+          "unique": true,
+          "condition": {
+            "type": "and",
+            "conditions": [
+              {
+                "type": "comparison",
+                "op": "=",
+                "left": {
+                  "type": "column",
+                  "name": "project_association_type"
+                },
+                "right": {
+                  "type": "value",
+                  "value": "user"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

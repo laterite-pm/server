@@ -1,0 +1,11 @@
+$kind: http-request
+url: "{{host}}/api/internal/tasks/:task_id/subtasks?columns=task_id,task_name,task_description,task_due_start,task_due_end,task_closed"
+method: GET
+pathVariables:
+  task_id: ""
+queryParams:
+  - key: columns
+    value: task_id,task_name,task_description,task_due_start,task_due_end,task_closed
+    disabled: false
+    description: ""
+order: 4500

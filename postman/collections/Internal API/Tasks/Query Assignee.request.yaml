@@ -1,0 +1,12 @@
+$kind: http-request
+url: "{{host}}/api/internal/tasks/:task_id/assignee/query"
+method: POST
+pathVariables:
+  task_id: asdf
+body:
+  type: json
+  content: |-
+    {
+        "columns": ["user_id", "email", "first_name", "last_name"]
+    }
+order: 14000

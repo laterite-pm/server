@@ -1,0 +1,9 @@
+$kind: http-request
+url: "{{host}}/api/internal/projects/:project_id/query?columns=project_id,project_name,project_status&include_pages=true"
+method: GET
+pathVariables:
+  project_id: deb68123-b3f1-45dd-80df-488618b09674
+queryParams:
+  columns: project_id,project_name,project_status
+  include_pages: "true"
+order: 2000

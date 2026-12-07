@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{host}}/api/internal/projects/query?search=&columns=project_id,project_name,project_status,project_created"
+method: GET
+queryParams:
+  - key: search
+    value: ""
+  - key: columns
+    value: project_id,project_name,project_status,project_created
+  - key: include_archived
+    value: "true"
+    disabled: true
+  - key: exclude_ids
+    value: ""
+    disabled: true
+order: 1000

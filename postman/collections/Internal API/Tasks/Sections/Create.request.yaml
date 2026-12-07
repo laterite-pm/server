@@ -1,0 +1,12 @@
+$kind: http-request
+name: Create
+url: "{{host}}/api/internal/tasks/sections/create"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+        "section_name": "A test",
+        "section_associated_id": "3d3161d6-7b5f-4d9b-af70-8f41c0c01cbe"
+    }
+order: 2000

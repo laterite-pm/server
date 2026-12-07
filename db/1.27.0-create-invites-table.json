@@ -1,0 +1,108 @@
+{
+  "createtable": {
+    "lt_invites": {
+      "primary_key": "invite_id",
+      "invite_associated_id": {
+        "type": "UUID"
+      },
+      "invite_association_type": {
+        "length": 50,
+        "type": "VARCHAR"
+      },
+      "invite_created": {
+        "default": "CURRENT_TIMESTAMP",
+        "type": "TIMESTAMPTZ"
+      },
+      "invite_expires": {
+        "type": "TIMESTAMPTZ"
+      },
+      "invite_id": {
+        "type": "UUID",
+        "default": "gen_random_uuid()"
+      },
+      "invite_invited_by": {
+        "type": "UUID"
+      },
+      "invite_meta": {
+        "null": true,
+        "type": "JSONB"
+      },
+      "invite_responded": {
+        "null": true,
+        "type": "TIMESTAMPTZ"
+      },
+      "invite_status": {
+        "default": "pending",
+        "length": 20,
+        "type": "VARCHAR"
+      },
+      "invite_token": {
+        "default": "gen_random_uuid()",
+        "type": "UUID",
+        "unique": true
+      },
+      "invite_user_id": {
+        "type": "UUID"
+      },
+      "foreign_key": [
+        {
+          "name": "lt_invites_invite_associated_id_fkey",
+          "from": "invite_associated_id",
+          "to": "resource_id",
+          "references": "lt_resources",
+          "on_delete": "cascade"
+        },
+        {
+          "name": "lt_invites_invite_user_id_fkey",
+          "from": "invite_user_id",
+          "to": "user_id",
+          "references": "lt_users",
+          "on_delete": "cascade"
+        },
+        {
+          "name": "lt_invites_invite_invited_by_fkey",
+          "from": "invite_invited_by",
+          "to": "user_id",
+          "references": "lt_users",
+          "on_delete": "cascade"
+        }
+      ],
+      "index": [
+        {
+          "name": "idx_invites_associated",
+          "columns": ["invite_association_type", "invite_associated_id"]
+        },
+        {
+          "name": "idx_invites_user",
+          "columns": ["invite_user_id", "invite_status"]
+        },
+        {
+          "name": "idx_invites_unique_pending",
+          "columns": [
+            "invite_association_type",
+            "invite_associated_id",
+            "invite_user_id"
+          ],
+          "unique": true,
+          "condition": {
+            "type": "and",
+            "conditions": [
+              {
+                "type": "comparison",
+                "op": "=",
+                "left": {
+                  "type": "column",
+                  "name": "invite_status"
+                },
+                "right": {
+                  "type": "value",
+                  "value": "pending"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

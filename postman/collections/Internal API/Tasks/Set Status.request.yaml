@@ -1,0 +1,9 @@
+$kind: http-request
+url: "{{host}}/api/internal/tasks/:task_id/set-status?status_id=&associated_id="
+method: PATCH
+queryParams:
+  status_id: ""
+  associated_id: ""
+pathVariables:
+  task_id: ""
+order: 12000

@@ -1,0 +1,6 @@
+$kind: http-request
+name: Get
+url: "{{host}}/api/internal/config"
+method: GET
+description: Returns partial server configuration grouped by section. Currently includes projects with allow_public_projects and trashed_retention_days. Requires authentication.
+order: 1000

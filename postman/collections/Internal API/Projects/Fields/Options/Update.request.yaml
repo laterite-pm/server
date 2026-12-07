@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{host}}/api/internal/projects/:project_id/fields/:field_id/options/:option_id/update"
+method: PUT
+pathVariables:
+  project_id: ""
+  field_id: ""
+  option_id: ""
+body:
+  type: json
+  content: |-
+    {
+        "option_name": "Reviewing",
+        "option_color": "#2563eb"
+    }
+order: 2000

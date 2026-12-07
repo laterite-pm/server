@@ -1,0 +1,51 @@
+# SPDX-FileCopyrightText: 2026 Wibo Kuipers
+# SPDX-License-Identifier: AGPL-3.0-only
+
+target/
+node_modules/
+.DS_Store
+/storage/
+/logs/
+/backups/
+
+# Local config and secrets
+/config.toml
+*.der
+.postman/
+
+# Rust
+**/*.rs.bk
+*.pdb
+.cargo/
+
+# Node.js
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.npm
+.yarn
+dist/
+build/
+*.log
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Testing
+coverage/
+.nyc_output/
+
+# Misc
+*.orig
+.cache/
+.claude/

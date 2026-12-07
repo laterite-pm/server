@@ -1,0 +1,68 @@
+{
+  "createtable": {
+    "lt_notification_deliveries": {
+      "primary_key": "delivery_id",
+      "delivery_id": {
+        "type": "UUID",
+        "default": "gen_random_uuid()"
+      },
+      "delivery_notification_id": {
+        "type": "UUID"
+      },
+      "delivery_user_id": {
+        "type": "UUID"
+      },
+      "delivery_read_at": {
+        "null": true,
+        "type": "TIMESTAMPTZ"
+      },
+      "delivery_created": {
+        "default": "CURRENT_TIMESTAMP",
+        "type": "TIMESTAMPTZ"
+      },
+      "foreign_key": [
+        {
+          "name": "lt_notification_deliveries_notification_fkey",
+          "from": "delivery_notification_id",
+          "to": "notification_id",
+          "references": "lt_notifications",
+          "on_delete": "cascade"
+        },
+        {
+          "name": "lt_notification_deliveries_user_fkey",
+          "from": "delivery_user_id",
+          "to": "user_id",
+          "references": "lt_users",
+          "on_delete": "cascade"
+        }
+      ],
+      "index": [
+        {
+          "name": "idx_notification_deliveries_notification_user",
+          "columns": ["delivery_notification_id", "delivery_user_id"],
+          "unique": true
+        },
+        {
+          "name": "idx_notification_deliveries_user_created",
+          "columns": ["delivery_user_id", "delivery_created"]
+        },
+        {
+          "name": "idx_notification_deliveries_user_unread",
+          "columns": ["delivery_user_id"],
+          "condition": {
+            "type": "comparison",
+            "op": "=",
+            "left": {
+              "type": "column",
+              "name": "delivery_read_at"
+            },
+            "right": {
+              "type": "value",
+              "value": null
+            }
+          }
+        }
+      ]
+    }
+  }
+}

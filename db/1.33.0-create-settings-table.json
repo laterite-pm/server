@@ -1,0 +1,42 @@
+{
+  "createtable": {
+    "lt_settings": {
+      "primary_key": "setting_id",
+      "setting_id": {
+        "type": "UUID",
+        "default": "gen_random_uuid()"
+      },
+      "setting_key": {
+        "length": 100,
+        "type": "VARCHAR"
+      },
+      "setting_value": {
+        "type": "JSONB"
+      },
+      "setting_associated_id": {
+        "null": true,
+        "type": "UUID"
+      },
+      "index": [
+        {
+          "name": "settings_unique_global_idx",
+          "columns": ["setting_key"],
+          "unique": true,
+          "condition": {
+            "type": "is_null",
+            "column": "setting_associated_id"
+          }
+        },
+        {
+          "name": "settings_unique_associated_idx",
+          "columns": ["setting_key", "setting_associated_id"],
+          "unique": true,
+          "condition": {
+            "type": "is_not_null",
+            "column": "setting_associated_id"
+          }
+        }
+      ]
+    }
+  }
+}

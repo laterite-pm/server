@@ -1,0 +1,15 @@
+$kind: http-request
+name: Get Image
+url: "{{host}}/api/public/organisation/:kind?variant=sm"
+method: GET
+description: Serves the organisation logo, dark-mode logo or favicon as an image. `kind` is one of logo, logo-dark or favicon. `variant` defaults to sm. `format=png` returns the image as PNG instead of WebP. Public, no authentication required. 404 when the image is not set.
+pathVariables:
+  - key: kind
+    value: logo
+queryParams:
+  - key: variant
+    value: sm
+  - key: format
+    value: png
+    disabled: true
+order: 1000

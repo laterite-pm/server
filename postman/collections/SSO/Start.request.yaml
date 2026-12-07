@@ -1,0 +1,8 @@
+$kind: http-request
+url: "{{host}}/api/sso/:provider/start"
+method: GET
+pathVariables:
+  provider: google
+queryParams:
+  redirect: /app
+order: 1000

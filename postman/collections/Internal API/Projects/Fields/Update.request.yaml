@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{host}}/api/internal/projects/:project_id/fields/:field_id/update"
+method: PUT
+description: field_config replaces the settings of the field as a whole. A date field takes {"range": true}, a select or tags field {"option_order": "custom" | "alphabetical"}.
+pathVariables:
+  project_id: ""
+  field_id: ""
+body:
+  type: json
+  content: |-
+    {
+        "field_name": "Phase",
+        "field_config": { "option_order": "custom" }
+    }
+order: 3000

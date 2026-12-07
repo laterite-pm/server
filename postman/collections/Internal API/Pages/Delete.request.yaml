@@ -1,0 +1,6 @@
+$kind: http-request
+url: "{{host}}/api/internal/pages/:page_id"
+method: DELETE
+pathVariables:
+  page_id: ""
+order: 4000

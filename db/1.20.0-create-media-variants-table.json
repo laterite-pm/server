@@ -1,0 +1,63 @@
+{
+  "createtable": {
+    "lt_media_variants": {
+      "primary_key": "variant_id",
+      "variant_id": {
+        "type": "UUID",
+        "default": "gen_random_uuid()"
+      },
+      "variant_media_id": {
+        "type": "UUID"
+      },
+      "variant_label": {
+        "length": 20,
+        "type": "VARCHAR"
+      },
+      "variant_hash": {
+        "length": 64,
+        "type": "VARCHAR"
+      },
+      "variant_mime_type": {
+        "length": 100,
+        "type": "VARCHAR"
+      },
+      "variant_width": {
+        "type": "INTEGER"
+      },
+      "variant_height": {
+        "type": "INTEGER"
+      },
+      "variant_size": {
+        "type": "BIGINT"
+      },
+      "variant_quality": {
+        "null": true,
+        "type": "INTEGER"
+      },
+      "variant_created": {
+        "default": "CURRENT_TIMESTAMP",
+        "type": "TIMESTAMPTZ"
+      },
+      "foreign_key": [
+        {
+          "name": "lt_media_variants_variant_media_id_fkey",
+          "from": "variant_media_id",
+          "to": "media_file_id",
+          "references": "lt_media",
+          "on_delete": "cascade"
+        }
+      ],
+      "index": [
+        {
+          "name": "idx_media_variant_label",
+          "columns": ["variant_media_id", "variant_label"],
+          "unique": true
+        },
+        {
+          "name": "idx_media_variants_hash",
+          "columns": ["variant_hash"]
+        }
+      ]
+    }
+  }
+}

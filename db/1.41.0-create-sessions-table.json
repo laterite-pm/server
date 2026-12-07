@@ -1,0 +1,55 @@
+{
+  "createtable": {
+    "lt_sessions": {
+      "primary_key": "session_id",
+      "session_id": {
+        "type": "UUID",
+        "default": "gen_random_uuid()"
+      },
+      "session_user_id": {
+        "type": "UUID"
+      },
+      "session_token_hash": {
+        "length": 64,
+        "type": "VARCHAR"
+      },
+      "session_previous_token_hash": {
+        "length": 64,
+        "type": "VARCHAR",
+        "null": true
+      },
+      "session_created": {
+        "default": "CURRENT_TIMESTAMP",
+        "type": "TIMESTAMPTZ"
+      },
+      "session_last_used": {
+        "default": "CURRENT_TIMESTAMP",
+        "type": "TIMESTAMPTZ"
+      },
+      "foreign_key": [
+        {
+          "name": "lt_sessions_user_id_fkey",
+          "from": "session_user_id",
+          "to": "user_id",
+          "references": "lt_users",
+          "on_delete": "cascade"
+        }
+      ],
+      "index": [
+        {
+          "name": "idx_sessions_token_hash",
+          "columns": ["session_token_hash"],
+          "unique": true
+        },
+        {
+          "name": "idx_sessions_previous_token_hash",
+          "columns": ["session_previous_token_hash"]
+        },
+        {
+          "name": "idx_sessions_user",
+          "columns": ["session_user_id"]
+        }
+      ]
+    }
+  }
+}

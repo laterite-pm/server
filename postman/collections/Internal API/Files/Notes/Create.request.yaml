@@ -1,0 +1,42 @@
+$kind: http-request
+url: "{{host}}/api/internal/files/notes/create"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+        "file_name": "test",
+        "associated_id": "8ca6e5e1-fcc9-4974-9ee8-41016b171c68",
+        "association_type": "project",
+        "note_content": {
+      "root": {
+        "type": "root",
+        "format": "",
+        "indent": 0,
+        "version": 1,
+        "children": [
+          {
+            "type": "paragraph",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "Traho canis addo aggredior contigo defendo usque. Denique aeternus animadverto terreo tabesco repellendus demonstro. Cenaculum adsum synagoga verus.\nArcus ater cohibeo carpo. Cultura demoror conicio animi consequuntur pax teneo cupiditas catena. Charisma circumvenio beatae.",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              }
+            ],
+            "direction": "ltr"
+          }
+        ],
+        "direction": "ltr"
+      }
+    }
+
+    }
+order: 1000

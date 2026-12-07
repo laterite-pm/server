@@ -1,0 +1,49 @@
+{
+  "createtable": {
+    "lt_fields": {
+      "primary_key": "field_id",
+      "field_id": {
+        "type": "UUID",
+        "default": "gen_random_uuid()"
+      },
+      "field_name": {
+        "length": 100,
+        "type": "VARCHAR"
+      },
+      "field_type": {
+        "length": 50,
+        "type": "VARCHAR"
+      },
+      "field_associated_id": {
+        "type": "UUID"
+      },
+      "field_association_type": {
+        "length": 50,
+        "type": "VARCHAR"
+      },
+      "field_config": {
+        "null": true,
+        "type": "JSONB"
+      },
+      "field_created": {
+        "default": "CURRENT_TIMESTAMP",
+        "type": "TIMESTAMPTZ"
+      },
+      "foreign_key": [
+        {
+          "name": "lt_fields_field_associated_id_fkey",
+          "from": "field_associated_id",
+          "to": "resource_id",
+          "references": "lt_resources",
+          "on_delete": "cascade"
+        }
+      ],
+      "index": [
+        {
+          "name": "idx_fields_associated",
+          "columns": ["field_association_type", "field_associated_id"]
+        }
+      ]
+    }
+  }
+}

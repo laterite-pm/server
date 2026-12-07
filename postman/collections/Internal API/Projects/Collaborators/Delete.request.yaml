@@ -1,0 +1,12 @@
+$kind: http-request
+url: "{{host}}/api/internal/projects/:project_id/collaborators"
+method: DELETE
+pathVariables:
+  project_id: ""
+body:
+  type: json
+  content: |-
+    {
+        "user_ids": []
+    }
+order: 4000

@@ -1,0 +1,13 @@
+$kind: http-request
+url: "{{host}}/api/internal/files/create"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+        "file_name": "Test from postman",
+        "file_type": "checklist",
+        "associated_id": "user3",
+        "association_type": "user"
+    }
+order: 3000

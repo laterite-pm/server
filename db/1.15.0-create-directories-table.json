@@ -1,0 +1,68 @@
+{
+  "createtable": {
+    "lt_directories": {
+      "primary_key": "directory_id",
+      "directory_associated_id": {
+        "type": "UUID"
+      },
+      "directory_created": {
+        "default": "CURRENT_TIMESTAMP",
+        "type": "TIMESTAMPTZ"
+      },
+      "directory_id": {
+        "type": "UUID"
+      },
+      "directory_name": {
+        "length": 255,
+        "type": "VARCHAR"
+      },
+      "directory_parent_id": {
+        "null": true,
+        "type": "UUID"
+      },
+      "foreign_key": [
+        {
+          "name": "lt_directories_directory_id_fkey",
+          "from": "directory_id",
+          "to": "resource_id",
+          "references": "lt_resources",
+          "on_delete": "cascade"
+        },
+        {
+          "name": "lt_directories_directory_associated_id_fkey",
+          "from": "directory_associated_id",
+          "to": "resource_id",
+          "references": "lt_resources",
+          "on_delete": "cascade"
+        },
+        {
+          "name": "lt_directories_directory_parent_id_fkey",
+          "from": "directory_parent_id",
+          "to": "directory_id",
+          "references": "lt_directories",
+          "on_delete": "cascade"
+        }
+      ],
+      "index": [
+        {
+          "name": "idx_directories_name_parent",
+          "columns": ["directory_parent_id", "directory_name"],
+          "unique": true,
+          "condition": {
+            "type": "is_not_null",
+            "column": "directory_parent_id"
+          }
+        },
+        {
+          "name": "idx_directories_name_root",
+          "columns": ["directory_associated_id", "directory_name"],
+          "unique": true,
+          "condition": {
+            "type": "is_null",
+            "column": "directory_parent_id"
+          }
+        }
+      ]
+    }
+  }
+}

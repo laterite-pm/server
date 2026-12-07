@@ -1,0 +1,12 @@
+$kind: http-request
+name: Update
+url: "{{host}}/api/internal/settings/update"
+method: PUT
+description: Upserts the supplied settings. Send null to unset a setting; omitted keys are unchanged. project-creator-role must be the ID of a project-type role not tied to a specific project, and cannot be unset.
+body:
+  type: json
+  content: |-
+    {
+      "project-creator-role": ""
+    }
+order: 2000

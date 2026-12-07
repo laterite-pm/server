@@ -1,0 +1,52 @@
+$kind: http-request
+url: "{{host}}/api/internal/notifications/preferences"
+method: PUT
+body:
+  type: json
+  content: |-
+    [
+      {
+        "channel": "email",
+        "enabled": false
+      },
+      {
+        "scope": "task",
+        "channel": "email",
+        "enabled": false
+      },
+      {
+        "scope": ["task", "project"],
+        "channel": "email",
+        "enabled": false
+      },
+      {
+        "scope": "task",
+        "associated_id": "{{project_id}}",
+        "channel": "email",
+        "enabled": false
+      },
+      {
+        "notification_type": "task.comment",
+        "associated_id": "{{project_id}}",
+        "channel": "inapp",
+        "enabled": true
+      },
+      {
+        "scope": "task",
+        "associated_id": "8b7e1703-848f-475f-8a0f-284230827382",
+        "channel": "email",
+        "enabled": true
+      },
+      {
+        "notification_type": "task.comment",
+        "channel": "inapp",
+        "enabled": false
+      },
+      {
+        "notification_type": "task.comment",
+        "associated_id": "8b7e1703-848f-475f-8a0f-284230827382",
+        "channel": "inapp",
+        "enabled": null
+      }
+    ]
+order: 800

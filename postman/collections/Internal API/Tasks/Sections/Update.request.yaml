@@ -1,0 +1,12 @@
+$kind: http-request
+url: "{{host}}/api/internal/tasks/sections/:section_id/update"
+method: PUT
+pathVariables:
+  section_id: Vz80KzIjjLFsowB2pINb
+body:
+  type: json
+  content: |-
+    {
+        "section_name": "update 4"
+    }
+order: 3000

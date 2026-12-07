@@ -1,0 +1,12 @@
+name: Development
+values:
+  - key: access_token
+    value: ""
+    enabled: true
+  - key: host
+    value: ""
+    enabled: true
+  - key: password
+    value: ""
+    enabled: true
+color: null

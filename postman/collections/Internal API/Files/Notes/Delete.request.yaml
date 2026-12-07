@@ -1,0 +1,8 @@
+$kind: http-request
+name: Delete
+url: "{{host}}/api/internal/files/notes/:file_id"
+method: DELETE
+pathVariables:
+  - key: file_id
+    value: ace03a55-aead-46f3-ae74-97574c10fc7b
+order: 5000

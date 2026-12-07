@@ -1,0 +1,42 @@
+{
+  "createtable": {
+    "lt_task_sections": {
+      "primary_key": "section_id",
+      "section_associated_id": {
+        "type": "UUID"
+      },
+      "section_color": {
+        "length": 50,
+        "null": true,
+        "type": "VARCHAR"
+      },
+      "section_id": {
+        "type": "UUID"
+      },
+      "section_name": {
+        "length": 100,
+        "type": "VARCHAR"
+      },
+      "section_order_key": {
+        "length": 50,
+        "type": "VARCHAR"
+      },
+      "foreign_key": [
+        {
+          "name": "lt_task_sections_section_id_fkey",
+          "from": "section_id",
+          "to": "resource_id",
+          "references": "lt_resources",
+          "on_delete": "cascade"
+        },
+        {
+          "name": "lt_task_sections_section_associated_id_fkey",
+          "from": "section_associated_id",
+          "to": "resource_id",
+          "references": "lt_resources",
+          "on_delete": "cascade"
+        }
+      ]
+    }
+  }
+}

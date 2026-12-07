@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 Wibo Kuipers
+# SPDX-License-Identifier: AGPL-3.0-only
+
+version = 1
+
+# Files that cannot carry a comment header, or that are rewritten by tools.
+[[annotations]]
+path = [
+    "**.md",
+    "**.json",
+    "**.html",
+    "**.lock",
+    "postman/**",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Wibo Kuipers"
+SPDX-License-Identifier = "AGPL-3.0-only"

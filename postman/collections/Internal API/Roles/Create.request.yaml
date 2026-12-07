@@ -1,0 +1,14 @@
+$kind: http-request
+name: Create
+url: "{{host}}/api/internal/roles/create"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+      "role_name": "Editor",
+      "role_association_type": null,
+      "role_associated_id": null,
+      "permissions": ["tasks:read", "tasks:update"]
+    }
+order: 1000

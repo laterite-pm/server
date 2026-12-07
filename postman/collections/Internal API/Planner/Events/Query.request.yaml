@@ -1,0 +1,17 @@
+$kind: http-request
+url: "{{host}}/api/internal/planner/events/query"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+        "columns": ["*"],
+        "filters": [],
+        "filter_groups": [],
+        "joins": [],
+        "limit": 100,
+        "offset": 0,
+        "order": "desc",
+        "order_by": "event_start"
+    }
+order: 2000

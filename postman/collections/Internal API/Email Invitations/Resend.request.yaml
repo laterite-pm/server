@@ -1,0 +1,8 @@
+$kind: http-request
+name: Resend
+url: "{{host}}/api/internal/email-invitations/:email_invitation_id/resend"
+method: POST
+description: Replaces the token of a pending invitation, resets its expiry and emails the new acceptance URL. The previous link stops working. Requires the permissions needed to create the invitation. Returns the invitation ID and new expiry.
+pathVariables:
+  email_invitation_id: ""
+order: 4000

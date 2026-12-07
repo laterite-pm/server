@@ -1,0 +1,175 @@
+{
+  "createtable": {
+    "lt_field_values": {
+      "primary_key": "field_value_id",
+      "field_value_id": {
+        "type": "UUID",
+        "default": "gen_random_uuid()"
+      },
+      "field_value_field_id": {
+        "type": "UUID"
+      },
+      "field_value_task_association_id": {
+        "type": "INTEGER"
+      },
+      "field_value_text": {
+        "null": true,
+        "type": "TEXT"
+      },
+      "field_value_number": {
+        "null": true,
+        "type": "NUMERIC"
+      },
+      "field_value_date": {
+        "null": true,
+        "type": "TIMESTAMPTZ"
+      },
+      "field_value_boolean": {
+        "null": true,
+        "type": "BOOLEAN"
+      },
+      "field_value_option_id": {
+        "null": true,
+        "type": "UUID"
+      },
+      "field_value_updated": {
+        "default": "CURRENT_TIMESTAMP",
+        "type": "TIMESTAMPTZ"
+      },
+      "field_value_date_end": {
+        "null": true,
+        "type": "TIMESTAMPTZ"
+      },
+      "check": [
+        {
+          "name": "lt_field_values_single_value",
+          "condition": {
+            "type": "or",
+            "conditions": [
+              {
+                "type": "and",
+                "conditions": [
+                  { "type": "is_not_null", "column": "field_value_text" },
+                  { "type": "is_null", "column": "field_value_number" },
+                  { "type": "is_null", "column": "field_value_date" },
+                  { "type": "is_null", "column": "field_value_boolean" },
+                  { "type": "is_null", "column": "field_value_option_id" }
+                ]
+              },
+              {
+                "type": "and",
+                "conditions": [
+                  { "type": "is_null", "column": "field_value_text" },
+                  { "type": "is_not_null", "column": "field_value_number" },
+                  { "type": "is_null", "column": "field_value_date" },
+                  { "type": "is_null", "column": "field_value_boolean" },
+                  { "type": "is_null", "column": "field_value_option_id" }
+                ]
+              },
+              {
+                "type": "and",
+                "conditions": [
+                  { "type": "is_null", "column": "field_value_text" },
+                  { "type": "is_null", "column": "field_value_number" },
+                  { "type": "is_not_null", "column": "field_value_date" },
+                  { "type": "is_null", "column": "field_value_boolean" },
+                  { "type": "is_null", "column": "field_value_option_id" }
+                ]
+              },
+              {
+                "type": "and",
+                "conditions": [
+                  { "type": "is_null", "column": "field_value_text" },
+                  { "type": "is_null", "column": "field_value_number" },
+                  { "type": "is_null", "column": "field_value_date" },
+                  { "type": "is_not_null", "column": "field_value_boolean" },
+                  { "type": "is_null", "column": "field_value_option_id" }
+                ]
+              },
+              {
+                "type": "and",
+                "conditions": [
+                  { "type": "is_null", "column": "field_value_text" },
+                  { "type": "is_null", "column": "field_value_number" },
+                  { "type": "is_null", "column": "field_value_date" },
+                  { "type": "is_null", "column": "field_value_boolean" },
+                  { "type": "is_not_null", "column": "field_value_option_id" }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "lt_field_values_boolean_true",
+          "condition": {
+            "type": "or",
+            "conditions": [
+              { "type": "is_null", "column": "field_value_boolean" },
+              {
+                "type": "comparison",
+                "op": "=",
+                "left": { "type": "column", "name": "field_value_boolean" },
+                "right": { "type": "value", "value": true }
+              }
+            ]
+          }
+        }
+      ],
+      "foreign_key": [
+        {
+          "name": "lt_field_values_field_id_fkey",
+          "from": "field_value_field_id",
+          "to": "field_id",
+          "references": "lt_fields",
+          "on_delete": "cascade"
+        },
+        {
+          "name": "lt_field_values_task_association_id_fkey",
+          "from": "field_value_task_association_id",
+          "to": "task_association_id",
+          "references": "lt_task_associations",
+          "on_delete": "cascade"
+        },
+        {
+          "name": "lt_field_values_option_id_fkey",
+          "from": "field_value_option_id",
+          "to": "option_id",
+          "references": "lt_field_options",
+          "on_delete": "cascade"
+        }
+      ],
+      "index": [
+        {
+          "name": "idx_field_values_scalar",
+          "columns": ["field_value_field_id", "field_value_task_association_id"],
+          "unique": true,
+          "condition": {
+            "type": "is_null",
+            "column": "field_value_option_id"
+          }
+        },
+        {
+          "name": "idx_field_values_option",
+          "columns": [
+            "field_value_field_id",
+            "field_value_task_association_id",
+            "field_value_option_id"
+          ],
+          "unique": true
+        },
+        {
+          "name": "idx_field_values_association",
+          "columns": ["field_value_task_association_id", "field_value_field_id"]
+        },
+        {
+          "name": "idx_field_values_option_id",
+          "columns": ["field_value_option_id"],
+          "condition": {
+            "type": "is_not_null",
+            "column": "field_value_option_id"
+          }
+        }
+      ]
+    }
+  }
+}

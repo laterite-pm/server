@@ -1,0 +1,13 @@
+$kind: http-request
+name: Create
+url: "{{host}}/api/internal/files/directories"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+        "directory_name": "Test from postman",
+        "directory_associated_id": "tjX8kHLuK9mmhpDWw7mT",
+        "directory_parent_id": null
+    }
+order: 1000

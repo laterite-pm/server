@@ -1,0 +1,7 @@
+{
+  "private_key": "unused",
+  "private_key_id": "unused",
+  "client_email": "dev@laterite.invalid",
+  "gcs_base_url": "http://gcs:4443",
+  "disable_oauth": true
+}

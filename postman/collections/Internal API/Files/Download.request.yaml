@@ -1,0 +1,13 @@
+$kind: http-request
+name: Download
+url: "{{host}}/api/internal/files/:file_id/download?token=&download=true"
+method: GET
+pathVariables:
+  - key: file_id
+    value: ace03a55-aead-46f3-ae74-97574c10fc7b
+queryParams:
+  - key: token
+    value: ""
+  - key: download
+    value: "true"
+order: 2750

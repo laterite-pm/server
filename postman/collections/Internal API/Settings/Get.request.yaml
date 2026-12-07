@@ -1,0 +1,6 @@
+$kind: http-request
+name: Get
+url: "{{host}}/api/internal/settings"
+method: GET
+description: Returns all set instance-wide settings as a key/value object. Unset settings are absent.
+order: 1000

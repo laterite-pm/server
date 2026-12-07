@@ -1,0 +1,10 @@
+$kind: http-request
+url: "{{host}}/api/internal/statuses?status_type=task&association_type=project&associated_id=&search=&columns=status_id,status_name,status_color,status_icon,status_is_final"
+method: GET
+queryParams:
+  status_type: task
+  association_type: project
+  associated_id: ""
+  search: ""
+  columns: status_id,status_name,status_color,status_icon,status_is_final
+order: 500
