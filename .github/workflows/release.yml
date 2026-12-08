@@ -14,7 +14,7 @@ permissions:
 jobs:
   version:
     name: Check version
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2604
 
     steps:
       - uses: actions/checkout@v7
@@ -39,13 +39,13 @@ jobs:
           # The Linux builds run in Debian 12 so the binaries also start on
           # systems with an older glibc than the runner has.
           - name: linux-x86_64
-            runner: ubuntu-24.04
+            runner: blacksmith-16vcpu-ubuntu-2404
             container: rust:slim-bookworm
           - name: linux-aarch64
-            runner: ubuntu-24.04-arm
+            runner: blacksmith-16vcpu-ubuntu-2404-arm
             container: rust:slim-bookworm
           - name: macos-aarch64
-            runner: macos-15
+            runner: blacksmith-12vcpu-macos-26
           - name: macos-x86_64
             runner: macos-15-intel
 
@@ -81,7 +81,7 @@ jobs:
   docker:
     name: Docker images
     needs: version
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-16vcpu-ubuntu-2604
     permissions:
       contents: read
       packages: write
@@ -140,7 +140,7 @@ jobs:
   release:
     name: GitHub release
     needs: [binaries, docker]
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2604
     permissions:
       contents: write
 
