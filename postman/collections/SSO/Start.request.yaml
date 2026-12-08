@@ -4,5 +4,16 @@ method: GET
 pathVariables:
   provider: google
 queryParams:
-  redirect: /app
+  - key: redirect
+    value: /app
+    disabled: false
+    description: ""
+  - key: desktop_port
+    value: "{{sso_desktop_port}}"
+    disabled: true
+    description: Loopback port the desktop app listens on. Has to be passed together with challenge.
+  - key: challenge
+    value: "{{sso_challenge}}"
+    disabled: true
+    description: SHA-256 of the verifier in lowercase hex. Has to be passed together with desktop_port.
 order: 1000

@@ -5,6 +5,7 @@ use chrono::{Duration, Utc};
 use jsonwebtoken::{decode, encode, Algorithm, Header, Validation};
 use log::warn;
 use reqwest::Url;
+use ring::digest::{digest, SHA256};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -95,18 +96,35 @@ pub enum SsoOutcome<'a> {
     Error(&'a str),
 }
 
+/// A sign-in started by the desktop app, which has no page to return to.
+#[derive(Serialize, Deserialize)]
+pub struct DesktopSso {
+    /// The loopback port the app listens on for the outcome.
+    pub port: u16,
+    /// SHA-256 of the verifier the app redeems its code with, in lowercase hex.
+    pub challenge: String,
+}
+
+pub struct SsoState {
+    /// The app path to return to.
+    pub redirect: Option<String>,
+    pub desktop: Option<DesktopSso>,
+}
+
 #[derive(Serialize, Deserialize)]
 struct StateClaims {
     sub: String,
     exp: i64,
     nonce: String,
     redirect: Option<String>,
+    desktop: Option<DesktopSso>,
 }
 
 #[derive(Serialize, Deserialize)]
 struct HandoffClaims {
     sub: String,
     exp: i64,
+    challenge: Option<String>,
 }
 
 fn decode_claims<T: DeserializeOwned>(state: &AppState, token: &str) -> Option<T> {
@@ -124,6 +142,7 @@ pub fn start_sso(
     state: &AppState,
     provider: SsoProvider,
     redirect: Option<&str>,
+    desktop: Option<DesktopSso>,
 ) -> Result<SsoStart, LateriteError> {
     let nonce = Uuid::new_v4().to_string();
 
@@ -134,6 +153,7 @@ pub fn start_sso(
         redirect: redirect
             .filter(|path| path.starts_with('/') && !path.starts_with("//") && !path.contains('\\'))
             .map(str::to_string),
+        desktop,
     };
 
     let state_token = encode(
@@ -157,24 +177,34 @@ pub fn start_sso(
 
 /// Checks that the state was issued for this provider and for the browser
 /// holding `nonce`, which stops a callback URL made in one browser from
-/// signing in another. Returns the app path to return to.
+/// signing in another.
+///
+/// A state refused over its nonce still names the desktop app's port in the
+/// error, so the app can be told the sign-in failed. Only use that port to
+/// deliver the error.
 pub fn verify_sso_state(
     state: &AppState,
     provider: SsoProvider,
     state_token: &str,
     nonce: Option<&str>,
-) -> Result<Option<String>, LateriteError> {
-    let claims = decode_claims::<StateClaims>(state, state_token).filter(|claims| {
-        claims.sub == format!("{STATE_SUBJECT_PREFIX}{}", provider.as_str())
-            && nonce == Some(claims.nonce.as_str())
-    });
+) -> Result<SsoState, (LateriteError, Option<u16>)> {
+    let claims = decode_claims::<StateClaims>(state, state_token)
+        .filter(|claims| claims.sub == format!("{STATE_SUBJECT_PREFIX}{}", provider.as_str()));
 
     match claims {
-        Some(claims) => Ok(claims.redirect),
-        None => Err(LateriteError {
-            message: "The sign-in attempt is invalid or has expired.".to_string(),
-            error: "sso-invalid-state".to_string(),
+        Some(claims) if nonce == Some(claims.nonce.as_str()) => Ok(SsoState {
+            redirect: claims.redirect,
+            desktop: claims.desktop,
         }),
+        claims => Err((
+            LateriteError {
+                message: "The sign-in attempt is invalid or has expired.".to_string(),
+                error: "sso-invalid-state".to_string(),
+            },
+            claims
+                .and_then(|claims| claims.desktop)
+                .map(|desktop| desktop.port),
+        )),
     }
 }
 
@@ -442,11 +472,17 @@ pub async fn authenticate_sso(
 }
 
 /// A code the app trades for tokens with [`redeem_handoff_code`], so the
-/// tokens themselves never appear in a URL.
-pub fn create_handoff_code(state: &AppState, user_id: Uuid) -> Result<String, LateriteError> {
+/// tokens themselves never appear in a URL. With a `challenge` the code can
+/// only be redeemed together with the verifier that hashes to it.
+pub fn create_handoff_code(
+    state: &AppState,
+    user_id: Uuid,
+    challenge: Option<&str>,
+) -> Result<String, LateriteError> {
     let claims = HandoffClaims {
         sub: format!("{HANDOFF_SUBJECT_PREFIX}{user_id}"),
         exp: (Utc::now() + Duration::seconds(HANDOFF_TTL_SECONDS)).timestamp(),
+        challenge: challenge.map(str::to_string),
     };
 
     Ok(encode(
@@ -456,13 +492,30 @@ pub fn create_handoff_code(state: &AppState, user_id: Uuid) -> Result<String, La
     )?)
 }
 
-pub async fn redeem_handoff_code(state: &AppState, code: &str) -> Result<Tokens, LateriteError> {
-    let user_id = decode_claims::<HandoffClaims>(state, code).and_then(|claims| {
-        claims
-            .sub
-            .strip_prefix(HANDOFF_SUBJECT_PREFIX)
-            .and_then(|user_id| Uuid::parse_str(user_id).ok())
-    });
+pub async fn redeem_handoff_code(
+    state: &AppState,
+    code: &str,
+    verifier: Option<&str>,
+) -> Result<Tokens, LateriteError> {
+    let user_id = decode_claims::<HandoffClaims>(state, code)
+        .filter(|claims| match &claims.challenge {
+            Some(challenge) => verifier.is_some_and(|verifier| {
+                let hash = digest(&SHA256, verifier.as_bytes())
+                    .as_ref()
+                    .iter()
+                    .map(|byte| format!("{byte:02x}"))
+                    .collect::<String>();
+
+                hash == *challenge
+            }),
+            None => true,
+        })
+        .and_then(|claims| {
+            claims
+                .sub
+                .strip_prefix(HANDOFF_SUBJECT_PREFIX)
+                .and_then(|user_id| Uuid::parse_str(user_id).ok())
+        });
 
     let Some(user_id) = user_id else {
         return Err(LateriteError {
@@ -476,11 +529,29 @@ pub async fn redeem_handoff_code(state: &AppState, code: &str) -> Result<Tokens,
 
 /// The app's sign-in page, carrying the outcome of a sign-in attempt. A code
 /// goes in the fragment so it isn't sent to the server hosting the app.
+///
+/// With a `desktop_port` the outcome goes to the desktop app listening on that
+/// loopback port instead, in the query because a fragment would not reach it.
 pub fn sign_in_url(
     state: &AppState,
     redirect: Option<&str>,
+    desktop_port: Option<u16>,
     outcome: SsoOutcome,
 ) -> Result<String, LateriteError> {
+    if let Some(port) = desktop_port {
+        let outcome = match outcome {
+            SsoOutcome::Code(code) => ("sso_code", code),
+            SsoOutcome::Error(error) => ("sso_error", error),
+        };
+
+        return Url::parse_with_params(&format!("http://127.0.0.1:{port}/"), [outcome])
+            .map(Url::into)
+            .map_err(|e| LateriteError {
+                message: format!("Unable to build the desktop app's sign-in URL: {e}"),
+                error: "sso-url-error".to_string(),
+            });
+    }
+
     let mut url =
         Url::parse(&app_url(&state.config.server.app_url, "webauth/sign-in")).map_err(|e| {
             LateriteError {

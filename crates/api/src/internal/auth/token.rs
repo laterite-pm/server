@@ -25,6 +25,8 @@ struct Credentials {
 #[derive(Deserialize)]
 struct SsoCredentials {
     code: String,
+    /// Required for a code handed to the desktop app.
+    verifier: Option<String>,
 }
 
 pub fn token_router() -> Scope {
@@ -77,7 +79,7 @@ pub async fn get_sso_token(
     app_data: Data<AppState>,
     creds: web::Json<SsoCredentials>,
 ) -> HttpResponse {
-    match redeem_handoff_code(&app_data, &creds.code).await {
+    match redeem_handoff_code(&app_data, &creds.code, creds.verifier.as_deref()).await {
         Ok(token) => HttpResponse::Ok().json(token),
         Err(e) => {
             if e.error == "invalid-sso-code" {

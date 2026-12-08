@@ -5,7 +5,8 @@ body:
   type: json
   content: |-
     {
-        "code": "{{sso_code}}"
+        "code": "{{sso_code}}",
+        "verifier": "{{sso_verifier}}"
     }
 scripts:
   - type: afterResponse

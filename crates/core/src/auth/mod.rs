@@ -11,5 +11,6 @@ pub use register::{register, RegisterData};
 pub use session::{create_session, refresh_session, revoke_session, revoke_user_sessions};
 pub use sso::{
     authenticate_sso, create_handoff_code, fetch_identity, redeem_handoff_code, sign_in_url,
-    start_sso, verify_sso_state, SsoIdentity, SsoOutcome, SsoProvider, SsoStart, SsoUser,
+    start_sso, verify_sso_state, DesktopSso, SsoIdentity, SsoOutcome, SsoProvider, SsoStart,
+    SsoState, SsoUser,
 };
