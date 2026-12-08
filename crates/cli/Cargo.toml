@@ -23,3 +23,7 @@ colored = "3.1.1"
 serde = { version = "1.0.217", features = ["derive"] }
 serde_json = "1.0.138"
 sqlx = { version = "0.8.3", features = [ "runtime-tokio", "tls-native-tls", "postgres", "chrono", "uuid" ] }
+alphadb = { version = "1.0.0-beta.58", features = ["postgres"] }
+
+[build-dependencies]
+alphadb = { version = "1.0.0-beta.58", features = ["version-source"] }

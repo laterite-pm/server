@@ -28,8 +28,7 @@ bucket, or in Google Cloud Storage.
 
 ## Development setup
 
-You need Docker, a Rust toolchain for the CLI, and the
-[AlphaDB](https://alphadb.w-kuipers.com) CLI for the database structure.
+You need Docker and a Rust toolchain for the CLI.
 
 1. Create your local config. The example works with the Docker setup as is.
 
@@ -47,19 +46,16 @@ You need Docker, a Rust toolchain for the CLI, and the
    for outgoing mail, and local stand-ins for S3 (MinIO) and Google Cloud
    Storage.
 
-3. Create the database structure from the version files in `db/`. Connect
-   AlphaDB to the development database (`localhost:54`, user `postgres`,
-   password `test`, database `laterite_dev`), then run:
+3. Create the database structure from the version files in `db/` with the
+   CLI. Run it on your machine, not inside the container: with `--dev` the CLI
+   connects to the database through `localhost:54`. Run it again after pulling
+   new version files.
 
    ```sh
-   alphadb connect
-   alphadb init
-   alphadb update --source db
+   cargo run -p laterite-cli -- --dev db migrate
    ```
 
-4. Create a first user with the CLI. Run it on your machine, not inside the
-   container: with `--dev` the CLI connects to the database through
-   `localhost:54`.
+4. Create a first user.
 
    ```sh
    cargo run -p laterite-cli -- --dev auth register

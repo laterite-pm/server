@@ -13,6 +13,7 @@ RUN apt-get update && apt-get install -y \
 COPY Cargo.toml Cargo.lock ./
 COPY crates/ ./crates/
 COPY src/ ./src/
+COPY db/ ./db/
 
 RUN cargo build --release -p laterite-server -p laterite-cli
 

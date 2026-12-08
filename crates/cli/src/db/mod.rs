@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 mod dump;
+mod migrate;
 mod restore;
 
 use std::path::PathBuf;
@@ -29,11 +30,15 @@ pub enum DbCommand {
         #[arg(long)]
         yes: bool,
     },
+
+    /// Apply pending database migrations
+    Migrate,
 }
 
 pub async fn run(command: DbCommand, config: &Config) -> Result<(), Box<dyn std::error::Error>> {
     match command {
         DbCommand::Dump { output } => dump::run(config, output).await,
         DbCommand::Restore { file, yes } => restore::run(config, &file, yes).await,
+        DbCommand::Migrate => migrate::run(config).await,
     }
 }
