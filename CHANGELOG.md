@@ -1,0 +1,33 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+Only releases with user-facing changes are listed. A release that is not listed
+contains packaging or CI changes only; the occasional fix it carries is included
+in the next listed release.
+
+## [Unreleased]
+
+## [0.1.1] - 2026-12-08
+
+### Added
+
+- CLI: `db migrate` applies pending database migrations. The version files in `db/` are embedded in the binary, so the AlphaDB CLI is no longer needed to set up or update the database.
+- CLI: `auth register --superadmin` grants the new user all permissions. It asks for confirmation unless `--yes` is passed.
+- SSO for the desktop app. `/api/sso/{provider}/start` accepts `desktop_port` and `challenge`, and the outcome is redirected to the app on that loopback port. A code issued this way can only be redeemed at `/api/internal/auth/token/sso` together with the matching `verifier`.
+
+### Changed
+
+- Improved contrast ratios in the default theme.
+- Release archives are named `laterite-<version>-<platform>.tar.gz` instead of `laterite-server-<version>-<platform>.tar.gz`.
+
+## [0.1.0] - 2026-12-07
+
+Initial release.
+
+[Unreleased]: https://github.com/laterite-pm/server/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/laterite-pm/server/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/laterite-pm/server/releases/tag/v0.1.0
