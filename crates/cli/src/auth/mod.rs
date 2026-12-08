@@ -15,7 +15,15 @@ use crate::auth::permission::AuthPermissionCommand;
 #[derive(Subcommand, Debug)]
 pub enum AuthCommand {
     /// Register a new user
-    Register,
+    Register {
+        /// Grant the new user all available permissions
+        #[arg(long)]
+        superadmin: bool,
+
+        /// Skip the interactive confirmation prompt
+        #[arg(long, requires = "superadmin")]
+        yes: bool,
+    },
 
     /// Block a user from signing in
     Block {
@@ -38,7 +46,9 @@ pub enum AuthCommand {
 
 pub async fn run(command: AuthCommand, config: &Config) -> Result<(), Box<dyn std::error::Error>> {
     match command {
-        AuthCommand::Register => register::run(config).await,
+        AuthCommand::Register { superadmin, yes } => {
+            register::run(config, superadmin, yes).await
+        }
         AuthCommand::Block { user } => block::run(config, user, true).await,
         AuthCommand::Unblock { user } => block::run(config, user, false).await,
         AuthCommand::Permission { command } => permission::run(command, config).await,
