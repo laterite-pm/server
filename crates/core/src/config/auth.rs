@@ -121,3 +121,76 @@ impl ConfigAuthGithub {
         Some((self.client_id.as_deref()?, self.client_secret.as_deref()?))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Google sign-in with credentials, for accounts on the given domains.
+    fn google(allowed_domains: &[&str]) -> ConfigAuthGoogle {
+        ConfigAuthGoogle {
+            client_id: Some("client-id".to_string()),
+            client_secret: Some("client-secret".to_string()),
+            allowed_domains: allowed_domains.iter().map(|domain| domain.to_string()).collect(),
+            ..ConfigAuthGoogle::default()
+        }
+    }
+
+    #[test]
+    fn a_listed_domain_matches_ignoring_case() {
+        for (allowed, email) in [
+            ("example.com", "user@example.com"),
+            ("example.com", "User@EXAMPLE.COM"),
+            ("Example.COM", "user@example.com"),
+        ] {
+            assert!(google(&[allowed]).applies_to(email), "{allowed:?}, {email:?}");
+        }
+    }
+
+    #[test]
+    fn a_domain_that_is_not_listed_does_not_match() {
+        let google = google(&["example.com"]);
+
+        for email in [
+            "user@other.com",
+            // a suffix, a prefix and a subdomain of the listed domain
+            "user@notexample.com",
+            "user@example.com.attacker.com",
+            "user@sub.example.com",
+            // only the domain counts, not the part before the `@`
+            "example.com@other.com",
+        ] {
+            assert!(!google.applies_to(email), "{email:?}");
+        }
+    }
+
+    #[test]
+    fn an_address_without_an_at_sign_does_not_match() {
+        let google = google(&["example.com"]);
+
+        for address in ["user", "userexample.com", "example.com", ""] {
+            assert!(!google.applies_to(address), "{address:?}");
+        }
+    }
+
+    #[test]
+    fn with_two_at_signs_the_domain_is_what_follows_the_last_one() {
+        let google = google(&["example.com"]);
+
+        assert!(google.applies_to("user@name@example.com"));
+        assert!(!google.applies_to("user@example.com@other.com"));
+    }
+
+    #[test]
+    fn without_credentials_no_address_matches() {
+        let mut no_client_id = google(&["example.com"]);
+        no_client_id.client_id = None;
+
+        let mut no_client_secret = google(&["example.com"]);
+        no_client_secret.client_secret = None;
+
+        for config in [ConfigAuthGoogle::default(), no_client_id, no_client_secret] {
+            assert!(!config.applies_to("user@example.com"), "{config:?}");
+        }
+    }
+}
