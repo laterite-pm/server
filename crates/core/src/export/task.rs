@@ -312,3 +312,110 @@ pub async fn export_task(
         task,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A task row for `key` below `parent`, as `export_tasks` gets it.
+    fn task(key: u128, parent: Option<u128>) -> TemplateTask {
+        TemplateTask {
+            key: Uuid::from_u128(key),
+            parent: parent.map(Uuid::from_u128),
+            association_id: 0,
+            name: String::new(),
+            description: None,
+            due_start: None,
+            due_end: None,
+            closed: None,
+            section: None,
+            status: None,
+            order_key: None,
+            assignee: None,
+            creator: None,
+            fields: Map::new(),
+            collaborators: Value::Null,
+            comments: Value::Null,
+            subtasks: Vec::new(),
+        }
+    }
+
+    /// Nests rows in the order the database gives them, the way `export_tasks` does.
+    fn nest(rows: Vec<(u128, Option<u128>)>) -> Vec<TemplateTask> {
+        let mut subtasks: HashMap<Uuid, Vec<TemplateTask>> = HashMap::new();
+        let mut tasks = Vec::new();
+
+        for (key, parent) in rows {
+            let task = task(key, parent);
+
+            match task.parent {
+                Some(parent) => subtasks.entry(parent).or_default().push(task),
+                None => tasks.push(task),
+            }
+        }
+
+        nest_subtasks(tasks, &mut subtasks)
+    }
+
+    /// The keys of `tasks`, one per line and two spaces further in per level.
+    fn outline(tasks: &[TemplateTask]) -> String {
+        fn write(tasks: &[TemplateTask], depth: usize, out: &mut String) {
+            for task in tasks {
+                out.push_str(&"  ".repeat(depth));
+                out.push_str(&task.key.as_u128().to_string());
+                out.push('\n');
+                write(&task.subtasks, depth + 1, out);
+            }
+        }
+
+        let mut out = String::new();
+        write(tasks, 0, &mut out);
+        out.trim_end().to_string()
+    }
+
+    #[test]
+    fn subtasks_are_nested_under_their_parent_at_any_depth() {
+        let tasks = nest(vec![
+            (1, None),
+            (2, Some(1)),
+            (3, Some(2)),
+            (4, Some(3)),
+            (5, Some(4)),
+            (6, None),
+            (7, Some(6)),
+            (8, None),
+        ]);
+
+        assert_eq!(outline(&tasks), "1\n  2\n    3\n      4\n        5\n6\n  7\n8");
+    }
+
+    #[test]
+    fn subtasks_keep_the_order_of_the_rows_under_their_parent() {
+        // Rows come sorted by order key, so one parent's subtasks aren't next to each other.
+        let tasks = nest(vec![
+            (1, None),
+            (6, None),
+            (3, Some(1)),
+            (7, None),
+            (2, Some(1)),
+            (5, Some(6)),
+            (4, Some(6)),
+        ]);
+
+        assert_eq!(outline(&tasks), "1\n  3\n  2\n6\n  5\n  4\n7");
+    }
+
+    #[test]
+    fn subtasks_whose_parent_is_not_in_the_export_are_left_out() {
+        // A trashed task is left out of the rows, so its subtasks have no parent to go under.
+        let tasks = nest(vec![
+            (1, None),
+            (2, Some(1)),
+            (3, Some(9)),
+            (4, Some(3)),
+            (5, Some(9)),
+        ]);
+
+        assert_eq!(outline(&tasks), "1\n  2");
+    }
+}
