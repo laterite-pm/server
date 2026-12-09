@@ -4,7 +4,7 @@
 use uuid::Uuid;
 
 use crate::{
-    utils::error::LateriteError,
+    utils::{error::LateriteError, order::validate_order_key},
     AppState,
     {
         database::query::Insert,
@@ -25,6 +25,10 @@ pub async fn create_task_association(
     data: &CreateTaskAssociationData,
 ) -> Result<(), LateriteError> {
     task_exists(state, data.task_association_task_id).await?;
+
+    if let Some(order_key) = &data.task_association_order_key {
+        validate_order_key(order_key)?;
+    }
 
     if data.task_association_type.as_deref() == Some("task") {
         task_exists(state, data.task_association_associated_id).await?;

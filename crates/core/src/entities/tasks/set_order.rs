@@ -56,9 +56,6 @@ pub async fn set_task_order(
 ) -> Result<(), LateriteError> {
     task_exists(state, *task_id).await?; // Will return error if task does not exist
 
-    println!("{task_id}");
-    println!("{:?}", data);
-
     // Determine if the order actually has to be updated
     if data.previous_order_key.is_none()
         && data.next_order_key.is_none()

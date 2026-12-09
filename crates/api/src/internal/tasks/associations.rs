@@ -91,6 +91,7 @@ pub async fn create_task_association(
         Err(e) => match e.error.as_str() {
             "task-not-found" => return HttpResponse::NotFound().json(e),
             "task-cycle" | "duplicate-association" => return HttpResponse::Conflict().json(e),
+            "invalid-order" => return HttpResponse::BadRequest().json(e),
             _ => return HttpResponse::InternalServerError().json(e),
         },
     };

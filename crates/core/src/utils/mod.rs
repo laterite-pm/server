@@ -9,4 +9,4 @@ pub mod string;
 
 pub use error::{Get, LateriteError};
 pub use hash::{hash_password, verify_password};
-pub use order::generate_key_between;
+pub use order::{generate_key_between, validate_order_key};
