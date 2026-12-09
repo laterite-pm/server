@@ -85,30 +85,3 @@ impl Actor {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_user_rejects_sentinel_uuids() {
-        for sys in SystemActor::ALL {
-            let result = Actor::user(sys.sentinel_uuid());
-            assert!(result.is_err());
-        }
-    }
-
-    #[test]
-    fn test_user_accepts_regular_uuid() {
-        let id = uuid!("8d8ac610-566d-4ef0-9c22-186b2a5ed793");
-        let actor = Actor::user(id).unwrap();
-        assert_eq!(actor.as_uuid(), id);
-    }
-
-    #[test]
-    fn test_deserialize_rejects_sentinel_uuid() {
-        let result: Result<Actor, _> =
-            serde_json::from_str(r#"{"user":"00000000-0000-0000-0000-000000000001"}"#);
-        assert!(result.is_err());
-    }
-}

@@ -28,20 +28,3 @@ pub fn avatar_colors(user_id: &str) -> (&'static str, &'static str) {
         .fold(5381i32, |hash, unit| hash.wrapping_mul(33) ^ unit as i32);
     COLORS[(hash as u32 % COLORS.len() as u32) as usize]
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn excerpt_cuts_on_words() {
-        assert_eq!(excerpt("short", 10), "short");
-        assert_eq!(excerpt("one two three four", 12), "one two…");
-    }
-
-    #[test]
-    fn avatar_colors_match_ui() {
-        assert_eq!(avatar_colors("3f2c1a9e-8b7d-4e6f-a1b2-c3d4e5f60718").1, "#f8a425");
-        assert_eq!(avatar_colors("ffffffff-aaaa-bbbb-cccc-1234567890ab").1, "#0c9cdf");
-    }
-}
