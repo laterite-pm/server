@@ -2377,6 +2377,7 @@ dependencies = [
  "infer",
  "jsonwebtoken",
  "laterite-macros",
+ "laterite-testing",
  "lettre",
  "log",
  "object_store",
@@ -2418,6 +2419,17 @@ dependencies = [
  "laterite-core",
  "serde",
  "sqlx",
+ "uuid",
+]
+
+[[package]]
+name = "laterite-testing"
+version = "0.1.0"
+dependencies = [
+ "alphadb",
+ "laterite-core",
+ "sqlx",
+ "tokio",
  "uuid",
 ]
 

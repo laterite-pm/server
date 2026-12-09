@@ -8,7 +8,7 @@ edition = "2021"
 license.workspace = true
 
 [workspace]
-members = ["crates/core", "crates/api", "crates/cli", "crates/stats", "crates/backup", "crates/macros"]
+members = ["crates/core", "crates/api", "crates/cli", "crates/stats", "crates/backup", "crates/macros", "crates/testing"]
 
 [workspace.package]
 license = "AGPL-3.0-only"
