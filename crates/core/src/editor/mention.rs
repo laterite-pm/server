@@ -3,6 +3,7 @@
 
 use crate::editor::nodes::{is_element_node, is_mention_node};
 use serde_json::Value;
+use uuid::Uuid;
 
 #[derive(Debug, Clone)]
 pub struct Mention {
@@ -12,11 +13,13 @@ pub struct Mention {
 
 fn extract_mention(node: &Value) -> Vec<Mention> {
     if is_mention_node(node) {
-        let user_id = node
+        let Some(user_id) = node
             .get("userId")
             .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_string();
+            .filter(|user_id| Uuid::parse_str(user_id).is_ok())
+        else {
+            return Vec::new();
+        };
 
         let display_name = node
             .get("displayName")
@@ -25,7 +28,7 @@ fn extract_mention(node: &Value) -> Vec<Mention> {
             .to_string();
 
         return vec![Mention {
-            user_id,
+            user_id: user_id.to_string(),
             display_name,
         }];
     }
@@ -46,6 +49,8 @@ fn extract_mention(node: &Value) -> Vec<Mention> {
     Vec::new()
 }
 
+/// The mentions in the document, in order. A mention whose `userId` is missing
+/// or isn't a UUID is left out: it names nobody a caller could look up.
 pub fn get_editor_mentions(editor_state: &Value) -> Vec<Mention> {
     editor_state
         .get("root")

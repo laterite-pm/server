@@ -107,3 +107,115 @@ fn collect_image_nodes<'a>(node: &'a mut Value, out: &mut Vec<(Uuid, &'a mut Val
         _ => {}
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    const FIRST: &str = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
+    const SECOND: &str = "9b2d7c1a-5e4f-4a6b-8c3d-1f0e2d3c4b5a";
+
+    /// A document whose top-level blocks are the given nodes.
+    fn document(blocks: Value) -> Value {
+        json!({ "root": { "children": blocks } })
+    }
+
+    fn image(file_id: impl Into<Value>) -> Value {
+        json!({ "type": "image", "fileId": file_id.into() })
+    }
+
+    fn text(content: &str) -> Value {
+        json!({ "type": "text", "text": content })
+    }
+
+    /// The image nodes `value` holds, with their file ids, in document order.
+    fn images(value: &mut Value) -> Vec<(Uuid, &mut Value)> {
+        let mut nodes = Vec::new();
+        collect_image_nodes(value, &mut nodes);
+        nodes
+    }
+
+    fn image_ids(value: &mut Value) -> Vec<String> {
+        images(value)
+            .iter()
+            .map(|(id, _)| id.to_string())
+            .collect()
+    }
+
+    #[test]
+    fn images_are_found_wherever_they_are_nested() {
+        let mut content = document(json!([
+            image(FIRST),
+            {
+                "type": "list",
+                "children": [{
+                    "type": "listitem",
+                    "children": [{ "type": "paragraph", "children": [image(SECOND)] }],
+                }],
+            },
+        ]));
+
+        assert_eq!(image_ids(&mut content), [FIRST, SECOND]);
+    }
+
+    #[test]
+    fn the_nodes_it_hands_back_are_the_images_themselves() {
+        let mut content = document(json!([{
+            "type": "paragraph",
+            "children": [image(FIRST), text(" and "), image(SECOND)],
+        }]));
+
+        // What the transformer does with them: add the URLs to the node.
+        for (_, node) in images(&mut content) {
+            node["urls"] = json!({ "md": "url" });
+        }
+
+        assert_eq!(
+            content,
+            document(json!([{
+                "type": "paragraph",
+                "children": [
+                    { "type": "image", "fileId": FIRST, "urls": { "md": "url" } },
+                    text(" and "),
+                    { "type": "image", "fileId": SECOND, "urls": { "md": "url" } },
+                ],
+            }]))
+        );
+    }
+
+    #[test]
+    fn an_image_without_a_valid_file_id_is_skipped() {
+        let mut content = document(json!([{
+            "type": "paragraph",
+            // one still uploading, one with an id that means nothing
+            "children": [image(json!(null)), image(json!("not-a-uuid")), image(FIRST)],
+        }]));
+
+        assert_eq!(image_ids(&mut content), [FIRST]);
+    }
+
+    #[test]
+    fn only_image_nodes_count() {
+        let mut content = document(json!([{
+            "type": "paragraph",
+            // A node of another type with a file id is walked into, not collected.
+            "children": [{ "type": "file", "fileId": FIRST, "children": [image(SECOND)] }],
+        }]));
+
+        assert_eq!(image_ids(&mut content), [SECOND]);
+    }
+
+    #[test]
+    fn content_without_images_gives_nothing() {
+        let text_only = document(json!([{
+            "type": "paragraph",
+            "children": [text("Hello")],
+        }]));
+
+        for mut content in [json!(null), json!("a state stored as a string"), json!(7), text_only]
+        {
+            assert!(image_ids(&mut content).is_empty(), "{content}");
+        }
+    }
+}

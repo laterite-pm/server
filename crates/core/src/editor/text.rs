@@ -19,13 +19,26 @@ fn extract_text(node: &Value, out: &mut String) {
     }
 
     if is_element_node(node) {
+        // Nodes with children of their own that follow each other, like the items
+        // of a list, are blocks, so each starts a new line.
+        let mut after_element = false;
+
         for child in node["children"].as_array().into_iter().flatten() {
+            if is_element_node(child) {
+                if after_element {
+                    out.push('\n');
+                }
+
+                after_element = true;
+            }
+
             extract_text(child, out);
         }
     }
 }
 
-/// Flattens an editor document to plain text, one line per top-level block.
+/// Flattens an editor document to plain text, one line per block. Blocks nested
+/// inside one, such as the items of a list, each get a line of their own.
 pub fn get_editor_text(editor_state: &Value) -> String {
     editor_state
         .get("root")
