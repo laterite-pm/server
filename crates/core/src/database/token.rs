@@ -28,10 +28,11 @@ pub struct Claims {
 const ACCESS_TOKEN_TYPE: &str = "access";
 
 // `typ` keeps the other tokens signed with the same key from passing as an
-// access token.
+// access token. `sid` is the session the token was issued in.
 #[derive(Serialize, Deserialize)]
 struct AccessClaims {
     sub: String,
+    sid: String,
     exp: i64,
     typ: String,
 }
@@ -42,24 +43,17 @@ pub struct Tokens {
     pub refresh_token: String,
 }
 
-/// Creates a new access token for a user.
-///
-/// # Arguments
-///
-/// * `user_id` - The ID of the user to create the token for
-/// * `encoding_key` - The key used to encode the JWT token
-///
-/// # Returns
-///
-/// * `Result<String, LateriteError>` - Returns the access token on success or a LateriteError on failure
+/// Creates a new access token for a user, tied to the session it is issued in.
 pub fn create_access_token(
     user_id: &str,
+    session_id: Uuid,
     encoding_key: &EncodingKey,
 ) -> Result<String, LateriteError> {
     let duration = 60 * 2;
 
     let token_data = AccessClaims {
         sub: user_id.to_string(),
+        sid: session_id.to_string(),
         exp: (Utc::now() + Duration::seconds(duration)).timestamp(),
         typ: ACCESS_TOKEN_TYPE.to_string(),
     };
@@ -107,7 +101,7 @@ pub fn decode_token(
 ///
 /// * `Result<String, LateriteError>` - Returns the user ID on success or a LateriteError on failure
 pub fn validate_access_token(app_data: &AppState, token: &str) -> Result<Uuid, LateriteError> {
-    match decode_access_token(token, &app_data.auth_keys.decoding_key, true) {
+    match decode_access_token(token, &app_data.auth_keys.decoding_key) {
         Ok(user_id) => Ok(user_id),
         Err(e) => {
             // An expired access token is the normal cue for the client to
@@ -129,12 +123,34 @@ pub fn validate_access_token(app_data: &AppState, token: &str) -> Result<Uuid, L
     }
 }
 
-/// Returns the user an access token was issued to. Tokens of any other kind are rejected.
+/// Returns the user an access token was issued to. Expired tokens and tokens
+/// of any other kind are rejected.
 pub fn decode_access_token(
     token: &str,
     decoding_key: &DecodingKey,
-    validate_exp: bool,
 ) -> Result<Uuid, LateriteError> {
+    let claims = access_claims(token, decoding_key, true)?;
+
+    Ok(Uuid::from_str(&claims.sub)?)
+}
+
+/// Returns the session an access token was issued in. The token may have
+/// expired, so this proves nothing about the caller on its own. It is only for
+/// refreshing a session, where the refresh token is the credential.
+pub fn access_token_session_id(
+    token: &str,
+    decoding_key: &DecodingKey,
+) -> Result<Uuid, LateriteError> {
+    let claims = access_claims(token, decoding_key, false)?;
+
+    Ok(Uuid::from_str(&claims.sid)?)
+}
+
+fn access_claims(
+    token: &str,
+    decoding_key: &DecodingKey,
+    validate_exp: bool,
+) -> Result<AccessClaims, LateriteError> {
     let mut validation = Validation::new(Algorithm::EdDSA);
     validation.validate_exp = validate_exp;
 
@@ -147,7 +163,7 @@ pub fn decode_access_token(
         });
     }
 
-    Ok(Uuid::from_str(&claims.sub)?)
+    Ok(claims)
 }
 
 pub struct AuthKeys {

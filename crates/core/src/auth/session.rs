@@ -13,7 +13,7 @@ use uuid::Uuid;
 use crate::{
     database::{
         query::{col, or, Delete, Insert, Select, Update},
-        token::{create_access_token, decode_access_token, Tokens},
+        token::{access_token_session_id, create_access_token, Tokens},
     },
     risk::{self, RiskEvent, RiskEventType, RiskSubject},
     utils::error::LateriteError,
@@ -56,20 +56,25 @@ pub async fn create_session(state: &AppState, user_id: Uuid) -> Result<Tokens, L
 
     let refresh_token = generate_token();
 
-    Insert::new("sessions", state)
+    let (session_id,) = Insert::new("sessions", state)
         .set("session_user_id", user_id)
         .set("session_token_hash", hash_token(&refresh_token))
-        .execute()
+        .returning("session_id")
+        .fetch_one::<(Uuid,)>()
         .await?;
 
     Ok(Tokens {
-        access_token: create_access_token(&user_id.to_string(), &state.auth_keys.encoding_key)?,
+        access_token: create_access_token(
+            &user_id.to_string(),
+            session_id,
+            &state.auth_keys.encoding_key,
+        )?,
         refresh_token,
     })
 }
 
 /// Replaces both tokens of the session `refresh_token` belongs to. The access
-/// token only has to be one issued to the same user, it may have expired.
+/// token has to be one issued in that same session, it may have expired.
 ///
 /// A refresh token works once. Presenting a replaced one ends the session,
 /// except within `ROTATION_GRACE_SECONDS` of its replacement.
@@ -157,9 +162,9 @@ pub async fn refresh_session(
         }
     };
 
-    let access_user_id =
-        match decode_access_token(access_token, &state.auth_keys.decoding_key, false) {
-            Ok(user_id) => user_id,
+    let access_session_id =
+        match access_token_session_id(access_token, &state.auth_keys.decoding_key) {
+            Ok(session_id) => session_id,
             Err(_) => {
                 return Err(LateriteError {
                     message: "Invalid access token".to_string(),
@@ -168,7 +173,7 @@ pub async fn refresh_session(
             }
         };
 
-    if access_user_id != user_id {
+    if access_session_id != session_id {
         return Err(LateriteError {
             message: "The access and refresh token do not match".to_string(),
             error: "incompatible-access-refresh-token".to_string(),
@@ -221,7 +226,11 @@ pub async fn refresh_session(
     tx.commit().await?;
 
     Ok(Tokens {
-        access_token: create_access_token(&user_id.to_string(), &state.auth_keys.encoding_key)?,
+        access_token: create_access_token(
+            &user_id.to_string(),
+            session_id,
+            &state.auth_keys.encoding_key,
+        )?,
         refresh_token: new_refresh_token,
     })
 }

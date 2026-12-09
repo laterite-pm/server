@@ -14,6 +14,7 @@ in the next listed release.
 ### Changed
 
 - The order endpoints for tasks, task sections, pages and pins accept `previous_order_key` and `next_order_key` in reverse order. The key is generated between the two either way; only equal keys are still rejected.
+- Refreshing a session needs the access token of that same session. Before, any access token ever issued to the user was accepted. An access token issued before this change can't be refreshed, so every signed-in user has to sign in once more after the update.
 
 ### Fixed
 
