@@ -666,3 +666,250 @@ fn due_bounds<'a>(select: Select<'a>, column: &str, (from, to): DateRange) -> Se
         None => select,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use actix_web::web;
+
+    const FIELD_ID: &str = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
+
+    /// Parses like a handler does, with actix's prefix taken off the message.
+    fn query(query_string: &str) -> Result<TasksQuery, String> {
+        web::Query::<TasksQuery>::from_query(query_string)
+            .map(|query| query.into_inner())
+            .map_err(|e| {
+                let message = e.to_string();
+
+                message
+                    .strip_prefix("Query deserialize error: ")
+                    .unwrap_or(&message)
+                    .to_string()
+            })
+    }
+
+    /// The number of ordering entries, or the message a client gets back.
+    fn ordering_count(order_by: &str) -> Result<usize, String> {
+        query(&format!("order_by={order_by}"))
+            .map(|query| orderings(&query).len())
+    }
+
+    /// The message a client gets back for a filter, or `None` when it parses.
+    fn filter_error(filter: &str) -> Option<String> {
+        query(&format!("filter={filter}")).err()
+    }
+
+    fn orderings(query: &TasksQuery) -> Vec<TaskOrdering> {
+        match &query.order_by {
+            Some(TaskOrderings(orderings)) => orderings.clone(),
+            None => Vec::new(),
+        }
+    }
+
+    fn filters(query: &TasksQuery) -> Vec<TaskFilter> {
+        match &query.filter {
+            Some(TaskFilters(filters)) => filters.clone(),
+            None => Vec::new(),
+        }
+    }
+
+    fn moment(timestamp: &str) -> DateTime<Utc> {
+        timestamp.parse().unwrap()
+    }
+
+    #[test]
+    fn orders_by_each_named_column_in_either_direction() {
+        for column in [
+            "order_key",
+            "name",
+            "due_start",
+            "due_end",
+            "status",
+            "assignee",
+        ] {
+            for direction in ["", ":asc", ":desc"] {
+                assert_eq!(
+                    ordering_count(&format!("{column}{direction}")),
+                    Ok(1),
+                    "{column}{direction}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn orders_by_a_field_in_either_direction() {
+        for direction in ["", ":asc", ":desc"] {
+            assert_eq!(
+                ordering_count(&format!("field.{FIELD_ID}{direction}")),
+                Ok(1)
+            );
+        }
+    }
+
+    #[test]
+    fn keeps_several_ordering_entries_in_their_given_order() {
+        let query = query(&format!(
+            "order_by=name:desc,field.{FIELD_ID},due_start:asc,assignee,status:desc"
+        ))
+        .unwrap();
+
+        let fields: Vec<Option<Uuid>> = orderings(&query)
+            .iter()
+            .map(|ordering| match ordering.by {
+                TaskOrderColumn::Column(_) => None,
+                TaskOrderColumn::Field(field_id) => Some(field_id),
+            })
+            .collect();
+
+        assert_eq!(
+            fields,
+            vec![None, Some(FIELD_ID.parse().unwrap()), None, None, None]
+        );
+    }
+
+    #[test]
+    fn rejects_ordering_it_cannot_parse() {
+        let unknown_column = "unknown variant `nam`, expected one of `order_key`, `name`, \
+                              `due_start`, `due_end`, `status`, `assignee`";
+        let empty_column = "unknown variant ``, expected one of `order_key`, `name`, \
+                           `due_start`, `due_end`, `status`, `assignee`";
+        let unknown_direction = "unknown variant `up`, expected `asc` or `desc`";
+
+        let cases = [
+            ("nam", unknown_column),
+            ("", empty_column),
+            (",name", empty_column),
+            ("name:up", unknown_direction),
+            ("name:ASC", "unknown variant `ASC`, expected `asc` or `desc`"),
+            ("name:", "unknown variant ``, expected `asc` or `desc`"),
+            ("name:asc:desc", "unknown variant `asc:desc`, expected `asc` or `desc`"),
+            ("field.no", "invalid character: found `n` at 0"),
+        ];
+
+        for (order_by, expected) in cases {
+            assert_eq!(ordering_count(order_by), Err(expected.to_string()), "{order_by}");
+        }
+    }
+
+    #[test]
+    fn filters_on_each_named_filter() {
+        let field_id: Uuid = FIELD_ID.parse().unwrap();
+
+        assert!(matches!(
+            filters(&query(&format!("filter=status:{FIELD_ID}")).unwrap()).as_slice(),
+            [TaskFilter::Status(Some(id))] if *id == field_id
+        ));
+        assert!(matches!(
+            filters(&query(&format!("filter=assignee:{FIELD_ID}")).unwrap()).as_slice(),
+            [TaskFilter::Assignee(Some(id))] if *id == field_id
+        ));
+        assert!(matches!(
+            filters(&query("filter=closed:true").unwrap()).as_slice(),
+            [TaskFilter::Closed(true)]
+        ));
+        assert!(matches!(
+            filters(&query("filter=closed:false").unwrap()).as_slice(),
+            [TaskFilter::Closed(false)]
+        ));
+    }
+
+    #[test]
+    fn none_is_a_value_for_status_and_assignee() {
+        assert!(matches!(
+            filters(&query("filter=status:none").unwrap()).as_slice(),
+            [TaskFilter::Status(None)]
+        ));
+        assert!(matches!(
+            filters(&query("filter=assignee:none").unwrap()).as_slice(),
+            [TaskFilter::Assignee(None)]
+        ));
+    }
+
+    #[test]
+    fn reads_a_date_range_with_either_side_open() {
+        let from = moment("2026-09-01T00:00:00Z");
+        let to = moment("2026-10-01T00:00:00Z");
+
+        let cases = [
+            (
+                "2026-09-01T00:00:00Z..2026-10-01T00:00:00Z",
+                (Some(from), Some(to)),
+            ),
+            ("..2026-10-01T00:00:00Z", (None, Some(to))),
+            ("2026-09-01T00:00:00Z..", (Some(from), None)),
+            ("..", (None, None)),
+        ];
+
+        for (range, (expected_from, expected_to)) in cases {
+            assert!(matches!(
+                filters(&query(&format!("filter=due_start:{range}")).unwrap()).as_slice(),
+                [TaskFilter::DueStart((from, to))] if (*from, *to) == (expected_from, expected_to)
+            ), "due_start:{range}");
+            assert!(matches!(
+                filters(&query(&format!("filter=due_end:{range}")).unwrap()).as_slice(),
+                [TaskFilter::DueEnd((from, to))] if (*from, *to) == (expected_from, expected_to)
+            ), "due_end:{range}");
+        }
+    }
+
+    #[test]
+    fn keeps_a_field_filter_as_given() {
+        let field_id: Uuid = FIELD_ID.parse().unwrap();
+
+        for value in ["3..5", "none", "todo", &format!("none|{FIELD_ID}")] {
+            let query = query(&format!("filter=field.{FIELD_ID}:{value}")).unwrap();
+
+            assert!(
+                matches!(
+                    filters(&query).as_slice(),
+                    [TaskFilter::Field(id, raw)] if *id == field_id && raw == value
+                ),
+                "{value}"
+            );
+        }
+    }
+
+    #[test]
+    fn combines_every_kind_of_filter() {
+        let query = query(&format!(
+            "filter=status:none,closed:false,due_start:..2026-09-01T00:00:00Z,\
+             due_end:2026-10-01T00:00:00Z..,assignee:{FIELD_ID},field.{FIELD_ID}:todo"
+        ))
+        .unwrap();
+
+        assert!(matches!(
+            filters(&query).as_slice(),
+            [
+                TaskFilter::Status(None),
+                TaskFilter::Closed(false),
+                TaskFilter::DueStart((None, Some(_))),
+                TaskFilter::DueEnd((Some(_), None)),
+                TaskFilter::Assignee(Some(_)),
+                TaskFilter::Field(_, _)
+            ]
+        ));
+    }
+
+    #[test]
+    fn rejects_filter_it_cannot_parse() {
+        let cases = [
+            ("status", "'status' is not a name:value filter"),
+            ("stat:abc", "'stat' is not a task filter"),
+            ("status:abc", "'abc' is not an id, nor 'none'"),
+            ("assignee:None", "'None' is not an id, nor 'none'"),
+            ("closed:yes", "'yes' is not true or false"),
+            ("closed:TRUE", "'TRUE' is not true or false"),
+            ("due_start:2026-09-01", "'2026-09-01' is not a from..to range"),
+            (
+                "due_start:2026-09-01..2026-10-01",
+                "'2026-09-01' is not an RFC 3339 timestamp",
+            ),
+            ("field.no:x", "'no' is not a field id"),
+        ];
+
+        for (filter, expected) in cases {
+            assert_eq!(filter_error(filter), Some(expected.to_string()), "{filter}");
+        }
+    }
+}
