@@ -324,3 +324,260 @@ pub async fn authenticate(
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ring::rand::SystemRandom;
+
+    struct Keys {
+        encoding: EncodingKey,
+        decoding: DecodingKey,
+    }
+
+    /// A fresh key pair, made the way `init_auth_keys` makes one.
+    fn keys() -> Keys {
+        let document = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
+        let pair = Ed25519KeyPair::from_pkcs8(document.as_ref()).unwrap();
+
+        Keys {
+            encoding: EncodingKey::from_ed_der(document.as_ref()),
+            decoding: DecodingKey::from_ed_der(pair.public_key().as_ref()),
+        }
+    }
+
+    /// Signed like `create_access_token` signs, with chosen claims.
+    fn token(keys: &Keys, subject: &str, session: &str, expires_at: i64, kind: &str) -> String {
+        encode(
+            &jsonwebtoken::Header::new(Algorithm::EdDSA),
+            &AccessClaims {
+                sub: subject.to_string(),
+                sid: session.to_string(),
+                exp: expires_at,
+                typ: kind.to_string(),
+            },
+            &keys.encoding,
+        )
+        .unwrap()
+    }
+
+    /// An access token of the given kind for `user_id` in `session_id`.
+    fn token_of(keys: &Keys, expires_at: i64, kind: &str) -> String {
+        token(
+            keys,
+            &user_id().to_string(),
+            &session_id().to_string(),
+            expires_at,
+            kind,
+        )
+    }
+
+    fn user_id() -> Uuid {
+        "3f2504e0-4f89-41d3-9a0c-0305e82c3301".parse().unwrap()
+    }
+
+    fn session_id() -> Uuid {
+        "9b2d7c1a-5e4f-4a6b-8c3d-1f0e2d3c4b5a".parse().unwrap()
+    }
+
+    fn an_hour_ago() -> i64 {
+        (Utc::now() - Duration::hours(1)).timestamp()
+    }
+
+    fn an_hour_from_now() -> i64 {
+        (Utc::now() + Duration::hours(1)).timestamp()
+    }
+
+    #[test]
+    fn a_token_names_the_user_and_session_it_was_created_for() {
+        let keys = keys();
+        let token =
+            create_access_token(&user_id().to_string(), session_id(), &keys.encoding).unwrap();
+
+        assert_eq!(
+            decode_access_token(&token, &keys.decoding).unwrap(),
+            user_id()
+        );
+        assert_eq!(
+            access_token_session_id(&token, &keys.decoding).unwrap(),
+            session_id()
+        );
+    }
+
+    #[test]
+    fn a_token_expires_two_minutes_after_it_is_made() {
+        let keys = keys();
+        let before = Utc::now().timestamp();
+        let token =
+            create_access_token(&user_id().to_string(), session_id(), &keys.encoding).unwrap();
+        let after = Utc::now().timestamp();
+
+        let validation = Validation::new(Algorithm::EdDSA);
+        let claims = decode::<AccessClaims>(&token, &keys.decoding, &validation)
+            .unwrap()
+            .claims;
+
+        assert!((before + 120..=after + 120).contains(&claims.exp));
+    }
+
+    #[test]
+    fn an_expired_token_is_rejected_and_reported_as_expired() {
+        let keys = keys();
+        let token = token_of(&keys, an_hour_ago(), ACCESS_TOKEN_TYPE);
+
+        let error = decode_access_token(&token, &keys.decoding).unwrap_err();
+
+        // validate_access_token tells an expired token apart by this message.
+        assert_eq!(error.message, "ExpiredSignature");
+    }
+
+    #[test]
+    fn an_expired_token_still_names_its_session() {
+        let keys = keys();
+        let token = token_of(&keys, an_hour_ago(), ACCESS_TOKEN_TYPE);
+
+        assert_eq!(
+            access_token_session_id(&token, &keys.decoding).unwrap(),
+            session_id()
+        );
+    }
+
+    #[test]
+    fn an_expired_token_stays_valid_during_the_leeway() {
+        let keys = keys();
+
+        // jsonwebtoken allows a minute for clock skew, so a token outlives `exp`.
+        let token = token_of(&keys, Utc::now().timestamp() - 30, ACCESS_TOKEN_TYPE);
+
+        assert_eq!(
+            decode_access_token(&token, &keys.decoding).unwrap(),
+            user_id()
+        );
+    }
+
+    #[test]
+    fn a_token_signed_with_another_key_is_rejected() {
+        let signing = keys();
+        let verifying = keys();
+        let token = token_of(&signing, an_hour_from_now(), ACCESS_TOKEN_TYPE);
+
+        let error = decode_access_token(&token, &verifying.decoding).unwrap_err();
+        assert_eq!(error.message, "InvalidSignature");
+
+        let error = access_token_session_id(&token, &verifying.decoding).unwrap_err();
+        assert_eq!(error.message, "InvalidSignature");
+    }
+
+    #[test]
+    fn a_token_of_another_kind_is_rejected() {
+        let keys = keys();
+
+        for kind in ["refresh", "media", ""] {
+            let token = token_of(&keys, an_hour_from_now(), kind);
+
+            let error = decode_access_token(&token, &keys.decoding).unwrap_err();
+            assert_eq!(error.error, "invalid-access-token", "{kind:?}");
+
+            let error = access_token_session_id(&token, &keys.decoding).unwrap_err();
+            assert_eq!(error.error, "invalid-access-token", "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn a_token_without_a_user_id_is_rejected() {
+        let keys = keys();
+
+        for subject in ["", "not-a-uuid", "3f2504e0-4f89-41d3-9a0c-0305e82c330"] {
+            let token = token(
+                &keys,
+                subject,
+                &session_id().to_string(),
+                an_hour_from_now(),
+                ACCESS_TOKEN_TYPE,
+            );
+
+            assert!(
+                decode_access_token(&token, &keys.decoding).is_err(),
+                "{subject:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_token_without_a_session_id_names_no_session() {
+        let keys = keys();
+
+        for session in ["", "not-a-uuid"] {
+            let token = token(
+                &keys,
+                &user_id().to_string(),
+                session,
+                an_hour_from_now(),
+                ACCESS_TOKEN_TYPE,
+            );
+
+            assert!(
+                access_token_session_id(&token, &keys.decoding).is_err(),
+                "{session:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_token_from_before_sessions_were_named_is_rejected() {
+        #[derive(Serialize)]
+        struct ClaimsWithoutSession {
+            sub: String,
+            exp: i64,
+            typ: String,
+        }
+
+        let keys = keys();
+        let token = encode(
+            &jsonwebtoken::Header::new(Algorithm::EdDSA),
+            &ClaimsWithoutSession {
+                sub: user_id().to_string(),
+                exp: an_hour_from_now(),
+                typ: ACCESS_TOKEN_TYPE.to_string(),
+            },
+            &keys.encoding,
+        )
+        .unwrap();
+
+        assert!(decode_access_token(&token, &keys.decoding).is_err());
+        assert!(access_token_session_id(&token, &keys.decoding).is_err());
+    }
+
+    #[test]
+    fn a_token_that_is_not_a_token_is_rejected() {
+        let keys = keys();
+
+        for not_a_token in ["", "not.a.token", "a.b", "a.b.c.d"] {
+            assert!(
+                decode_access_token(not_a_token, &keys.decoding).is_err(),
+                "{not_a_token:?}"
+            );
+            assert!(
+                access_token_session_id(not_a_token, &keys.decoding).is_err(),
+                "{not_a_token:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_token_with_another_sessions_payload_is_rejected() {
+        let keys = keys();
+        let token =
+            create_access_token(&user_id().to_string(), session_id(), &keys.encoding).unwrap();
+        let other =
+            create_access_token(&Uuid::new_v4().to_string(), Uuid::new_v4(), &keys.encoding)
+                .unwrap();
+
+        let mut parts: Vec<&str> = token.split('.').collect();
+        parts[1] = other.split('.').nth(1).unwrap();
+        let forged = parts.join(".");
+
+        assert!(decode_access_token(&forged, &keys.decoding).is_err());
+        assert!(access_token_session_id(&forged, &keys.decoding).is_err());
+    }
+}

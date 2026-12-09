@@ -2427,7 +2427,10 @@ name = "laterite-testing"
 version = "0.1.0"
 dependencies = [
  "alphadb",
+ "chrono",
+ "jsonwebtoken",
  "laterite-core",
+ "serde",
  "sqlx",
  "tokio",
  "uuid",

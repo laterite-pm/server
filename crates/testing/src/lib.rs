@@ -8,6 +8,10 @@
 //! `LATERITE_TEST_DB_HOST`, `_PORT`, `_USER` and `_PASSWORD` variables say
 //! otherwise.
 
+mod sessions;
+
+pub use sessions::{error_code, CLIENT_IP};
+
 use std::{
     collections::hash_map::DefaultHasher,
     env,
