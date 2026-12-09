@@ -8,6 +8,9 @@ use crate::utils::error::LateriteError;
 
 pub const DIGITS: &str = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
+// The order key columns are VARCHAR(50).
+pub const MAX_ORDER_KEY_LENGTH: usize = 50;
+
 // `a` may be empty string, `b` is null or non-empty string.
 // `a < b` lexicographically if `b` is non-null.
 // no trailing zeros allowed.
@@ -72,6 +75,7 @@ fn midpoint(a: &str, b: Option<&str>, digits: &str) -> Result<String, LateriteEr
                 error: "invalid-order".to_string(),
             })?
     };
+
     let digit_b = match b {
         Some(b) => digits
             .find(b.chars().next().unwrap())
@@ -84,7 +88,8 @@ fn midpoint(a: &str, b: Option<&str>, digits: &str) -> Result<String, LateriteEr
 
     if digit_b - digit_a > 1 {
         let mid_digit = ((digit_a + digit_b) as f64 * 0.5).round() as usize;
-        return Ok(digits.chars().nth(mid_digit).unwrap().to_string());
+
+        Ok(digits.chars().nth(mid_digit).unwrap().to_string())
     } else {
         // first digits are consecutive
         if let Some(b) = b {
@@ -104,7 +109,8 @@ fn midpoint(a: &str, b: Option<&str>, digits: &str) -> Result<String, LateriteEr
         } else {
             &a[a.char_indices().nth(1).map_or(a.len(), |(i, _)| i)..]
         };
-        return Ok(format!("{}{}", first, midpoint(rest, None, digits)?));
+
+        Ok(format!("{}{}", first, midpoint(rest, None, digits)?))
     }
 }
 
@@ -115,6 +121,7 @@ fn validate_integer(int: &str) -> Result<(), LateriteError> {
             error: "invalid-order".to_string(),
         });
     }
+
     Ok(())
 }
 
@@ -145,8 +152,16 @@ fn get_integer_part(key: &str) -> Result<&str, LateriteError> {
     Ok(&key[..integer_part_length])
 }
 
-fn validate_order_key(key: &str, digits: &str) -> Result<(), LateriteError> {
-    let zero = digits.chars().next().unwrap();
+pub fn validate_order_key(key: &str) -> Result<(), LateriteError> {
+    // Also keeps the slicing below on character boundaries: every digit is ASCII.
+    if key.len() > MAX_ORDER_KEY_LENGTH || !key.chars().all(|c| DIGITS.contains(c)) {
+        return Err(LateriteError {
+            message: format!("invalid order key: {}", key),
+            error: "invalid-order".to_string(),
+        });
+    }
+
+    let zero = DIGITS.chars().next().unwrap();
     if key == format!("A{}", zero.to_string().repeat(26)) {
         return Err(LateriteError {
             message: format!("invalid order key: {}", key),
@@ -170,10 +185,12 @@ fn validate_order_key(key: &str, digits: &str) -> Result<(), LateriteError> {
 // note that this may return null, as there is a largest integer
 fn increment_integer(x: &str, digits: &str) -> Result<Option<String>, LateriteError> {
     validate_integer(x)?;
+
     let chars: Vec<char> = x.chars().collect();
     let head = chars[0];
     let mut digs = chars[1..].to_vec();
     let mut carry = true;
+
     for i in (0..digs.len()).rev() {
         if !carry {
             break;
@@ -182,6 +199,7 @@ fn increment_integer(x: &str, digits: &str) -> Result<Option<String>, LateriteEr
             message: "invalid digit".to_string(),
             error: "invalid-order".to_string(),
         })? + 1;
+
         if d == digits.len() {
             digs[i] = digits.chars().next().unwrap();
         } else {
@@ -193,15 +211,18 @@ fn increment_integer(x: &str, digits: &str) -> Result<Option<String>, LateriteEr
         if head == 'Z' {
             return Ok(Some(format!("a{}", digits.chars().next().unwrap())));
         }
+
         if head == 'z' {
             return Ok(None);
         }
+
         let h = char::from_u32(head as u32 + 1).unwrap();
         if h > 'a' {
             digs.push(digits.chars().next().unwrap());
         } else {
             digs.pop();
         }
+
         Ok(Some(format!("{}{}", h, digs.iter().collect::<String>())))
     } else {
         Ok(Some(format!("{}{}", head, digs.iter().collect::<String>())))
@@ -211,14 +232,17 @@ fn increment_integer(x: &str, digits: &str) -> Result<Option<String>, LateriteEr
 // note that this may return null, as there is a smallest integer
 fn decrement_integer(x: &str, digits: &str) -> Result<Option<String>, LateriteError> {
     validate_integer(x)?;
+
     let chars: Vec<char> = x.chars().collect();
     let head = chars[0];
     let mut digs = chars[1..].to_vec();
     let mut borrow = true;
+
     for i in (0..digs.len()).rev() {
         if !borrow {
             break;
         }
+
         let d = digits.find(digs[i]).ok_or(LateriteError {
             message: "invalid digit".to_string(),
             error: "invalid-order".to_string(),
@@ -235,33 +259,59 @@ fn decrement_integer(x: &str, digits: &str) -> Result<Option<String>, LateriteEr
         if head == 'a' {
             return Ok(Some(format!("Z{}", digits.chars().last().unwrap())));
         }
+
         if head == 'A' {
             return Ok(None);
         }
+
         let h = char::from_u32(head as u32 - 1).unwrap();
         if h < 'Z' {
             digs.push(digits.chars().last().unwrap());
         } else {
             digs.pop();
         }
+
         Ok(Some(format!("{}{}", h, digs.iter().collect::<String>())))
     } else {
         Ok(Some(format!("{}{}", head, digs.iter().collect::<String>())))
     }
 }
 
+/// Fails with `order-key-too-long` when the only keys left between `a` and `b`
+/// are longer than [`MAX_ORDER_KEY_LENGTH`].
+pub fn generate_key_between(a: Option<&str>, b: Option<&str>) -> Result<String, LateriteError> {
+    let key = unbounded_key_between(a, b)?;
+
+    if key.len() > MAX_ORDER_KEY_LENGTH {
+        return Err(LateriteError {
+            message: "No room left between these order keys".to_string(),
+            error: "order-key-too-long".to_string(),
+        });
+    }
+
+    Ok(key)
+}
+
 // `a` is an order key or null (START).
 // `b` is an order key or null (END).
-// `a < b` lexicographically if both are non-null.
+// Reversed bounds are swapped, equal bounds are rejected.
 // digits is a string such as '0123456789' for base 10.  Digits must be in
 // ascending character code order!
-pub fn generate_key_between(a: Option<&str>, b: Option<&str>) -> Result<String, LateriteError> {
+fn unbounded_key_between(a: Option<&str>, b: Option<&str>) -> Result<String, LateriteError> {
     if let Some(a) = a {
-        validate_order_key(a, DIGITS)?;
+        validate_order_key(a)?;
     }
+
     if let Some(b) = b {
-        validate_order_key(b, DIGITS)?;
+        validate_order_key(b)?;
     }
+
+    // The key sits between two bounds whichever way round they are.
+    let (a, b) = match (a, b) {
+        (Some(a), Some(b)) if a > b => (Some(b), Some(a)),
+        _ => (a, b),
+    };
+
     if let (Some(a), Some(b)) = (a, b) {
         if a >= b {
             return Err(LateriteError {
@@ -280,10 +330,13 @@ pub fn generate_key_between(a: Option<&str>, b: Option<&str>) -> Result<String, 
             if ib == format!("A{}", zero.to_string().repeat(26)) {
                 return Ok(format!("{}{}", ib, midpoint("", Some(fb), DIGITS)?));
             }
+
             if ib < b {
                 return Ok(ib.to_string());
             }
+
             let res = decrement_integer(ib, DIGITS)?;
+
             res.ok_or_else(|| LateriteError {
                 message: "cannot decrement any more".to_string(),
                 error: "invalid-order".to_string(),
@@ -293,6 +346,7 @@ pub fn generate_key_between(a: Option<&str>, b: Option<&str>) -> Result<String, 
             let ia = get_integer_part(a)?;
             let fa = &a[ia.len()..];
             let i = increment_integer(ia, DIGITS)?;
+
             match i {
                 None => Ok(format!("{}{}", ia, midpoint(fa, None, DIGITS)?)),
                 Some(i) => Ok(i),
@@ -303,18 +357,207 @@ pub fn generate_key_between(a: Option<&str>, b: Option<&str>) -> Result<String, 
             let fa = &a[ia.len()..];
             let ib = get_integer_part(b)?;
             let fb = &b[ib.len()..];
+
             if ia == ib {
                 return Ok(format!("{}{}", ia, midpoint(fa, Some(fb), DIGITS)?));
             }
+
             let i = increment_integer(ia, DIGITS)?;
             let i = i.ok_or_else(|| LateriteError {
                 message: "cannot increment any more".to_string(),
                 error: "invalid-order".to_string(),
             })?;
+
             if i.as_str() < b {
                 return Ok(i);
             }
+
             Ok(format!("{}{}", ia, midpoint(fa, None, DIGITS)?))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Panics unless the key sorts strictly between `a` and `b`, whichever way
+    /// round they are.
+    fn key_between(a: Option<&str>, b: Option<&str>) -> String {
+        let key =
+            generate_key_between(a, b).unwrap_or_else(|e| panic!("{a:?} .. {b:?}: {}", e.message));
+
+        let (lower, upper) = match (a, b) {
+            (Some(a), Some(b)) if a > b => (Some(b), Some(a)),
+            _ => (a, b),
+        };
+
+        assert!(
+            lower.is_none_or(|lower| lower < key.as_str())
+                && upper.is_none_or(|upper| key.as_str() < upper),
+            "{a:?} .. {b:?}: {key} is not between them"
+        );
+        assert!(
+            validate_order_key(&key).is_ok(),
+            "{a:?} .. {b:?}: {key} is not a valid key"
+        );
+
+        key
+    }
+
+    fn random(seed: &mut u64) -> f64 {
+        *seed = (*seed * 1103515245 + 12345) & 0x7fffffff;
+        *seed as f64 / 2147483648.0
+    }
+
+    #[test]
+    fn matches_the_upstream_reference_cases() {
+        let cases = [
+            (None, None, "a0"),
+            (None, Some("a0"), "Zz"),
+            (None, Some("Zz"), "Zy"),
+            (Some("a0"), None, "a1"),
+            (Some("a1"), None, "a2"),
+            (Some("a0"), Some("a1"), "a0V"),
+            (Some("a1"), Some("a2"), "a1V"),
+            (Some("a0V"), Some("a1"), "a0l"),
+            (Some("Zz"), Some("a0"), "ZzV"),
+            (Some("Zz"), Some("a1"), "a0"),
+            (None, Some("Y00"), "Xzzz"),
+            (Some("bzz"), None, "c000"),
+            (Some("a0"), Some("a0V"), "a0G"),
+            (Some("a0"), Some("a0G"), "a08"),
+            (Some("b125"), Some("b129"), "b127"),
+            (Some("a0"), Some("a1V"), "a1"),
+            (Some("Zz"), Some("a01"), "a0"),
+            (None, Some("a0V"), "a0"),
+            (None, Some("b999"), "b99"),
+            (
+                None,
+                Some("A000000000000000000000000001"),
+                "A000000000000000000000000000V",
+            ),
+            (
+                Some("zzzzzzzzzzzzzzzzzzzzzzzzzzy"),
+                None,
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzz",
+            ),
+            (
+                Some("zzzzzzzzzzzzzzzzzzzzzzzzzzz"),
+                None,
+                "zzzzzzzzzzzzzzzzzzzzzzzzzzzV",
+            ),
+            (Some("a1"), Some("a0"), "a0V"),
+        ];
+
+        for (a, b, expected) in cases {
+            assert_eq!(key_between(a, b), expected, "{a:?} .. {b:?}");
+        }
+    }
+
+    #[test]
+    fn a_key_sorts_strictly_between_any_two_valid_keys() {
+        let keys = [
+            "A000000000000000000000000001",
+            "Xzzz",
+            "Y00",
+            "Zz",
+            "a0",
+            "a01",
+            "a08",
+            "a0G",
+            "a0V",
+            "a0l",
+            "a1",
+            "a1V",
+            "azz",
+            "b00",
+            "b125",
+            "b127",
+            "b129",
+            "b99",
+            "b999",
+            "zzzzzzzzzzzzzzzzzzzzzzzzzzz",
+        ];
+
+        for (i, &a) in keys.iter().enumerate() {
+            key_between(None, Some(a));
+            key_between(Some(a), None);
+
+            for &b in &keys[i + 1..] {
+                key_between(Some(a), Some(b));
+                key_between(Some(b), Some(a));
+            }
+        }
+    }
+
+    #[test]
+    fn inserts_at_one_spot_stay_ordered_until_the_keys_run_out_of_room() {
+        let mut next = "a1".to_string();
+        let mut inserts = 0;
+
+        // A key gains a character every 6 inserts at one spot.
+        let error = loop {
+            if let Err(error) = generate_key_between(Some("a0"), Some(&next)) {
+                break error;
+            }
+
+            next = key_between(Some("a0"), Some(&next));
+            inserts += 1;
+        };
+
+        assert_eq!(error.error, "order-key-too-long");
+        assert_eq!(next.len(), MAX_ORDER_KEY_LENGTH);
+        assert_eq!(inserts, 288);
+    }
+
+    #[test]
+    fn a_thousand_inserts_at_random_positions_stay_ordered() {
+        let mut seed = 1;
+        let mut keys: Vec<String> = Vec::new();
+
+        for _ in 0..1000 {
+            let position = (random(&mut seed) * (keys.len() + 1) as f64) as usize;
+            let key = key_between(
+                position
+                    .checked_sub(1)
+                    .and_then(|i| keys.get(i).map(String::as_str)),
+                keys.get(position).map(String::as_str),
+            );
+            keys.insert(position, key);
+        }
+    }
+
+    #[test]
+    fn rejects_invalid_order_keys() {
+        let invalid = [
+            // trailing zero
+            (Some("a00"), None),
+            (Some("a00"), Some("a1")),
+            // the smallest integer part
+            (None, Some("A00000000000000000000000000")),
+            // head outside A-Z and a-z
+            (Some("0"), Some("1")),
+            // too short for its head
+            (Some("a"), None),
+            (Some(""), None),
+            // characters outside the alphabet
+            (Some("aé"), None),
+            (Some("a0é"), None),
+            (None, Some("a-1")),
+            (Some("a0"), Some("a0 ")),
+            // longer than the column
+            (Some("a0111111111111111111111111111111111111111111111111V"), None),
+            // equal bounds; reversed bounds are swapped
+            (Some("a0"), Some("a0")),
+        ];
+
+        for (a, b) in invalid {
+            let Err(error) = generate_key_between(a, b) else {
+                panic!("{a:?} .. {b:?} produced a key");
+            };
+
+            assert_eq!(error.error, "invalid-order", "{a:?} .. {b:?}");
         }
     }
 }

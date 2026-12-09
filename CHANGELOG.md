@@ -11,6 +11,16 @@ in the next listed release.
 
 ## [Unreleased]
 
+### Changed
+
+- The order endpoints for tasks, task sections, pages and pins accept `previous_order_key` and `next_order_key` in reverse order. The key is generated between the two either way; only equal keys are still rejected.
+
+### Fixed
+
+- Order keys with characters outside `0-9A-Za-z`, or longer than 50 characters, are rejected with `invalid-order`. Some of them crashed the request before, others were stored and broke later reordering.
+- Reordering fails with `order-key-too-long` when there is no room left between two keys, instead of a database error.
+- Creating a task association with an invalid `task_association_order_key` returns a 400.
+
 ## [0.1.1] - 2026-12-08
 
 ### Added
