@@ -85,3 +85,49 @@ impl Actor {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    const ADA: Uuid = uuid!("3f2504e0-4f89-41d3-9a0c-0305e82c3301");
+
+    // Spelled out rather than read from `SystemActor`, so a sentinel missing
+    // from `SystemActor::ALL` is still checked.
+    const SENTINELS: [Uuid; 2] = [
+        uuid!("00000000-0000-0000-0000-000000000001"),
+        uuid!("00000000-0000-0000-0000-000000000002"),
+    ];
+
+    #[test]
+    fn a_sentinel_uuid_is_rejected_as_a_user_id() {
+        for sentinel in SENTINELS {
+            let Err(error) = UserId::new(sentinel) else {
+                panic!("{sentinel} is accepted as a user id");
+            };
+
+            assert_eq!(error.error, "reserved-user-id");
+            assert!(Actor::user(sentinel).is_err(), "{sentinel}");
+        }
+
+        assert_eq!(UserId::new(ADA).unwrap().as_uuid(), ADA);
+        assert_eq!(Actor::user(ADA).unwrap().as_uuid(), ADA);
+    }
+
+    #[test]
+    fn a_sentinel_uuid_is_rejected_when_a_user_id_is_deserialized() {
+        for sentinel in SENTINELS {
+            assert!(serde_json::from_value::<UserId>(json!(sentinel)).is_err(), "{sentinel}");
+            assert!(
+                serde_json::from_value::<Actor>(json!({ "user": sentinel })).is_err(),
+                "{sentinel}"
+            );
+        }
+
+        assert_eq!(
+            serde_json::from_value::<Actor>(json!({ "user": ADA })).unwrap().as_uuid(),
+            ADA
+        );
+    }
+}
