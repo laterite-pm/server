@@ -56,6 +56,22 @@ pub async fn set_task_order(
 ) -> Result<(), LateriteError> {
     task_exists(state, *task_id).await?; // Will return error if task does not exist
 
+    let associated = Select::new("task_associations", state)
+        .filter(col("task_association_task_id").eq(*task_id))
+        .filter(col("task_association_associated_id").eq(data.associated_id))
+        .exists()
+        .await?;
+
+    if !associated {
+        return Err(LateriteError {
+            message: format!(
+                "Task '{}' is not associated with '{}'",
+                task_id, data.associated_id
+            ),
+            error: "task-association-not-found".to_string(),
+        });
+    }
+
     // Determine if the order actually has to be updated
     if data.previous_order_key.is_none()
         && data.next_order_key.is_none()

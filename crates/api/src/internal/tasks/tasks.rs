@@ -228,6 +228,7 @@ pub async fn set_task_order(
 
     match tasks::set_task_order(&state, &path.task_id, &user_id, &body).await {
         Ok(_) => HttpResponse::NoContent().finish(),
+        Err(e) if e.error == "task-association-not-found" => HttpResponse::NotFound().json(e),
         Err(e) => HttpResponse::InternalServerError().json(e),
     }
 }
