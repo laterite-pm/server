@@ -21,6 +21,11 @@ pub struct ConfigRisk {
     pub block_threshold: i32,
     pub max_failed_sign_ins: i64,
     pub failed_sign_in_window_minutes: i32,
+    /// A user refused on this many different resources within the window is
+    /// blocked, whatever the score.
+    pub max_denied_resources: i64,
+    /// The most invites one user can send within the window.
+    pub max_invites: i64,
     pub event_retention_days: u16,
     pub sign_in_retention_days: u16,
 }
@@ -37,6 +42,8 @@ impl Default for ConfigRisk {
             block_threshold: 100,
             max_failed_sign_ins: 10,
             failed_sign_in_window_minutes: 15,
+            max_denied_resources: 20,
+            max_invites: 50,
             event_retention_days: 30,
             sign_in_retention_days: 90,
         }

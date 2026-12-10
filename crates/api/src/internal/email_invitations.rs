@@ -8,7 +8,7 @@ use actix_web::{
 };
 use laterite_core::{
     entities::email_invitations,
-    risk::{self, RiskEvent, RiskEventType, RiskSubject},
+    risk::{self, RiskEvent, RiskEventType},
     AppState,
 };
 use serde::Deserialize;
@@ -66,7 +66,7 @@ pub async fn create_email_invitation(
         Err(e) => return e,
     };
 
-    if let Err(e) = risk::ensure_allowed(&state, RiskSubject::User(user_id)).await {
+    if let Err(e) = risk::ensure_invite_allowed(&state, user_id, 1).await {
         return e.error_response();
     }
 
@@ -112,7 +112,7 @@ async fn resend(
         Err(e) => return e,
     };
 
-    if let Err(e) = risk::ensure_allowed(&state, RiskSubject::User(user_id)).await {
+    if let Err(e) = risk::ensure_invite_allowed(&state, user_id, 1).await {
         return e.error_response();
     }
 

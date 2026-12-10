@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 use laterite_core::{
     entities::invites,
-    risk::{self, RiskEvent, RiskEventType, RiskSubject},
+    risk::{self, RiskEvent, RiskEventType},
     AppState,
 };
 
@@ -36,7 +36,9 @@ pub async fn create_invites(
         Err(e) => return e,
     };
 
-    if let Err(e) = risk::ensure_allowed(&state, RiskSubject::User(user_id)).await {
+    if let Err(e) =
+        risk::ensure_invite_allowed(&state, user_id, body.invite_user_ids.len()).await
+    {
         return e.error_response();
     }
 
