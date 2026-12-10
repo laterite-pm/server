@@ -329,6 +329,12 @@ pub async fn import_project(
 
     insert_resource(&mut tx, state, project_id, "project").await?;
 
+    // The project row references its status, so new statuses must exist before
+    // it; they only need the project's resource row.
+    for status in &new_statuses {
+        insert_status(&mut tx, state, keys[&status.key], project_id, status).await?;
+    }
+
     Insert::new("projects", state)
         .set("project_id", project_id)
         .set("project_name", project.name)
@@ -358,10 +364,6 @@ pub async fn import_project(
             .set("project_association_type", Some(String::from("user")))
             .execute_with(&mut *tx)
             .await?;
-    }
-
-    for status in &new_statuses {
-        insert_status(&mut tx, state, keys[&status.key], project_id, status).await?;
     }
 
     for field in &data.fields {
