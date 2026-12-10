@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use crate::error::LateriteApiError;
 use actix_http::body::SizedStream;
 use actix_web::{
     get,
@@ -38,24 +39,24 @@ pub async fn serve_upload(
     state: Data<AppState>,
     path: web::Path<Uuid>,
     query: web::Query<DownloadQuery>,
-) -> HttpResponse {
+) -> Result<HttpResponse, LateriteApiError> {
     let file_id = path.into_inner();
 
     let claims = match decode_token(&query.token, &state.auth_keys.decoding_key, true) {
         Ok(c) => c,
         Err(_) => {
-            return HttpResponse::Unauthorized().json(LateriteError {
+            return Ok(HttpResponse::Unauthorized().json(LateriteError {
                 message: "Invalid or expired file token".to_string(),
                 error: "invalid-file-token".to_string(),
-            })
+            }))
         }
     };
 
     if claims.sub != media_token_subject(file_id) {
-        return HttpResponse::Unauthorized().json(LateriteError {
+        return Ok(HttpResponse::Unauthorized().json(LateriteError {
             message: "Invalid or expired file token".to_string(),
             error: "invalid-file-token".to_string(),
-        });
+        }));
     }
 
     let upload = match Select::new("files", &state)
@@ -71,22 +72,22 @@ pub async fn serve_upload(
         Ok(v) => v,
         Err(e) => {
             if e.error == "row-not-found" {
-                return HttpResponse::NotFound().json(LateriteError {
+                return Ok(HttpResponse::NotFound().json(LateriteError {
                     message: format!("Uploaded file '{file_id}' does not exist"),
                     error: "file-not-found".to_string(),
-                });
+                }));
             }
-            return HttpResponse::InternalServerError().json(e);
+            return Ok(HttpResponse::InternalServerError().json(e));
         }
     };
 
     let blob = match state.storage.open(&upload.upload_hash).await {
         Ok(b) => b,
         Err(e) => {
-            return HttpResponse::InternalServerError().json(LateriteError {
+            return Ok(HttpResponse::InternalServerError().json(LateriteError {
                 message: format!("Failed to read uploaded file: {e}"),
                 error: "file-read-error".to_string(),
-            })
+            }))
         }
     };
 
@@ -121,5 +122,5 @@ pub async fn serve_upload(
         response.content_type(upload.upload_mime_type);
     }
 
-    response.body(SizedStream::new(blob.size, blob.stream))
+    Ok(response.body(SizedStream::new(blob.size, blob.stream)))
 }

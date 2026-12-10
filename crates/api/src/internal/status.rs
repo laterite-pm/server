@@ -70,10 +70,7 @@ pub async fn get_statuses(
     req: HttpRequest,
     query: web::Query<StatusesQuery>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return Ok(e),
-    };
+    let user_id = get_user_id(&state, &req)?;
 
     if let Err(e) =
         ensure_permissions(user_id, &[query.associated_id], &["fields:read"], &state).await
@@ -106,13 +103,10 @@ pub async fn create_status(
     state: Data<AppState>,
     req: HttpRequest,
     body: web::Json<CreateStatusBody>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match status::create_status(
+    Ok(match status::create_status(
         &state,
         body.status_type.clone(),
         &body.association_type,
@@ -125,7 +119,7 @@ pub async fn create_status(
     {
         Ok(status_id) => HttpResponse::Ok().json(json!({"status_id": status_id})),
         Err(e) => e.error_response(),
-    }
+    })
 }
 
 #[put("update")]
@@ -134,25 +128,22 @@ pub async fn update_status(
     req: HttpRequest,
     body: web::Json<status::Status>,
     path: web::Path<StatusParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match status::update_status(&state, &path.status_id, &user_id, &body).await {
+    Ok(match status::update_status(&state, &path.status_id, &user_id, &body).await {
         Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) => {
             if e.error == "row-not-found" {
-                return HttpResponse::NotFound().json(LateriteError {
+                return Ok(HttpResponse::NotFound().json(LateriteError {
                     message: format!("Status with ID '{}' does not exist", path.status_id),
                     error: "status-not-found".to_string(),
-                });
+                }));
             }
 
             e.error_response()
         }
-    }
+    })
 }
 
 #[delete("")]
@@ -160,23 +151,20 @@ pub async fn delete_status(
     state: Data<AppState>,
     req: HttpRequest,
     path: web::Path<StatusParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match status::delete_status(&state, &path.status_id, &user_id, true).await {
+    Ok(match status::delete_status(&state, &path.status_id, &user_id, true).await {
         Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) => {
             if e.error == "row-not-found" {
-                return HttpResponse::NotFound().json(LateriteError {
+                return Ok(HttpResponse::NotFound().json(LateriteError {
                     message: format!("Status with ID '{}' does not exist", path.status_id),
                     error: "status-not-found".to_string(),
-                });
+                }));
             }
 
             e.error_response()
         }
-    }
+    })
 }

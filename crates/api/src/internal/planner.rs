@@ -56,10 +56,7 @@ pub async fn query_events(
     body: web::Json<EventsQuery>,
 ) -> Result<HttpResponse, LateriteApiError> {
     // Maybe use later for user that only have permissions to see their own projects
-    let _user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return Ok(e),
-    };
+    let _user_id = get_user_id(&state, &req)?;
 
     let columns = body.columns.checked(PlannerEvents::COLUMNS)?;
 
@@ -99,16 +96,13 @@ pub async fn create_event(
     app_data: Data<AppState>,
     req: HttpRequest,
     body: web::Json<CreatePlannerEventData>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&app_data, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&app_data, &req)?;
 
-    match create_planner_event(&app_data, &body, user_id).await {
+    Ok(match create_planner_event(&app_data, &body, user_id).await {
         Ok(v) => HttpResponse::Ok().json(json!({"event_id": v})),
         Err(e) => HttpResponse::InternalServerError().json(e),
-    }
+    })
 }
 
 #[put("update")]
@@ -117,14 +111,11 @@ pub async fn update_event(
     req: HttpRequest,
     body: web::Json<PlannerEvent>,
     path: web::Path<EventIdPath>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match update_planner_event(&state, &path.event_id, &user_id, &body).await {
+    Ok(match update_planner_event(&state, &path.event_id, &user_id, &body).await {
         Ok(_) => HttpResponse::NoContent().finish(),
         Err(e) => HttpResponse::InternalServerError().json(e),
-    }
+    })
 }

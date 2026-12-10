@@ -105,10 +105,7 @@ pub async fn query_tasks(
     req: HttpRequest,
     query: web::Query<TasksQuery>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return Ok(e),
-    };
+    let user_id = get_user_id(&state, &req)?;
 
     let columns = query.columns.checked(Tasks::COLUMNS)?;
     let order_by = query.order_by.checked(Tasks::COLUMNS)?;
@@ -203,19 +200,16 @@ pub async fn create_task(
     state: Data<AppState>,
     req: HttpRequest,
     body: web::Json<tasks::CreateTaskData>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match tasks::create_task(&state, &body, user_id).await {
+    Ok(match tasks::create_task(&state, &body, user_id).await {
         Ok(task_id) => HttpResponse::Ok().json(json!({"task_id": task_id})),
         Err(e) => {
             eprintln!("{:?}", e);
             HttpResponse::InternalServerError().json(e)
         }
-    }
+    })
 }
 
 #[patch("set-order")]
@@ -224,17 +218,14 @@ pub async fn set_task_order(
     req: HttpRequest,
     body: web::Json<tasks::SetTaskOrderData>,
     path: web::Path<TaskIdPath>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match tasks::set_task_order(&state, &path.task_id, &user_id, &body).await {
+    Ok(match tasks::set_task_order(&state, &path.task_id, &user_id, &body).await {
         Ok(_) => HttpResponse::NoContent().finish(),
         Err(e) if e.error == "task-association-not-found" => HttpResponse::NotFound().json(e),
         Err(e) => HttpResponse::InternalServerError().json(e),
-    }
+    })
 }
 
 #[derive(Deserialize)]
@@ -249,13 +240,10 @@ pub async fn set_task_status(
     req: HttpRequest,
     path: web::Path<TaskIdPath>,
     params: web::Query<SetTaskStatusParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match tasks::set_task_status(
+    Ok(match tasks::set_task_status(
         &state,
         &path.task_id,
         &params.associated_id,
@@ -270,12 +258,12 @@ pub async fn set_task_status(
                 e.error.as_str(),
                 "task-not-found" | "status-not-found" | "task-association-not-found"
             ) {
-                return HttpResponse::NotFound().json(e);
+                return Ok(HttpResponse::NotFound().json(e));
             }
 
             HttpResponse::InternalServerError().json(e)
         }
-    }
+    })
 }
 
 #[derive(Deserialize)]
@@ -296,13 +284,10 @@ pub async fn set_task_field(
     path: web::Path<TaskIdPath>,
     params: web::Query<SetTaskFieldParams>,
     body: web::Json<SetTaskFieldBody>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match tasks::set_task_field(
+    Ok(match tasks::set_task_field(
         &state,
         &path.task_id,
         &params.associated_id,
@@ -320,7 +305,7 @@ pub async fn set_task_field(
             "invalid-field-value" | "option-not-in-field" => HttpResponse::BadRequest().json(e),
             _ => e.error_response(),
         },
-    }
+    })
 }
 
 #[derive(Deserialize)]
@@ -335,13 +320,10 @@ pub async fn set_task_due(
     req: HttpRequest,
     path: web::Path<TaskIdPath>,
     body: web::Json<SetTaskDueParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match tasks::set_task_due(
+    Ok(match tasks::set_task_due(
         &state,
         &path.task_id,
         &body.task_due_start,
@@ -352,7 +334,7 @@ pub async fn set_task_due(
     {
         Ok(_) => HttpResponse::NoContent().finish(),
         Err(e) => HttpResponse::InternalServerError().json(e),
-    }
+    })
 }
 
 #[derive(Deserialize)]
@@ -371,10 +353,7 @@ pub async fn get_task(
     query: web::Query<TaskQuery>,
     path: web::Path<TaskIdPath>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return Ok(e),
-    };
+    let user_id = get_user_id(&state, &req)?;
 
     if let Err(e) = ensure_task_access(&state, Some(path.task_id), user_id).await {
         return Ok(e.error_response());
@@ -467,10 +446,7 @@ pub async fn get_task_subtasks(
     query: web::Query<SubtasksQuery>,
     path: web::Path<TaskIdPath>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return Ok(e),
-    };
+    let user_id = get_user_id(&state, &req)?;
 
     if let Err(e) = ensure_task_access(&state, Some(path.task_id), user_id).await {
         return Ok(e.error_response());
@@ -588,16 +564,13 @@ pub async fn update_task(
     req: HttpRequest,
     body: web::Json<tasks::Task>,
     path: web::Path<TaskIdPath>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match tasks::update_task(&state, &path.task_id, &user_id, &body).await {
+    Ok(match tasks::update_task(&state, &path.task_id, &user_id, &body).await {
         Ok(_) => HttpResponse::NoContent().finish(),
         Err(e) => HttpResponse::InternalServerError().json(e),
-    }
+    })
 }
 
 #[patch("trash")]
@@ -605,13 +578,10 @@ pub async fn trash_task(
     app_data: Data<AppState>,
     req: HttpRequest,
     path: web::Path<TaskIdPath>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&app_data, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&app_data, &req)?;
 
-    match tasks::trash_task(
+    Ok(match tasks::trash_task(
         &app_data,
         &path.task_id,
         user_id,
@@ -622,12 +592,12 @@ pub async fn trash_task(
         Ok(_) => HttpResponse::NoContent().finish(),
         Err(e) => {
             if e.error == "task-not-found" {
-                return HttpResponse::NotFound().json(e);
+                return Ok(HttpResponse::NotFound().json(e));
             }
 
             HttpResponse::InternalServerError().json(e)
         }
-    }
+    })
 }
 
 #[patch("restore")]
@@ -635,13 +605,10 @@ pub async fn restore_task(
     app_data: Data<AppState>,
     req: HttpRequest,
     path: web::Path<TaskIdPath>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&app_data, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&app_data, &req)?;
 
-    match tasks::trash_task(
+    Ok(match tasks::trash_task(
         &app_data,
         &path.task_id,
         user_id,
@@ -652,12 +619,12 @@ pub async fn restore_task(
         Ok(_) => HttpResponse::NoContent().finish(),
         Err(e) => {
             if e.error == "task-not-found" {
-                return HttpResponse::NotFound().json(e);
+                return Ok(HttpResponse::NotFound().json(e));
             }
 
             HttpResponse::InternalServerError().json(e)
         }
-    }
+    })
 }
 
 #[patch("close")]
@@ -665,22 +632,19 @@ pub async fn close_task(
     state: Data<AppState>,
     req: HttpRequest,
     path: web::Path<TaskIdPath>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match tasks::set_task_closed(&state, &path.task_id, true, &user_id).await {
+    Ok(match tasks::set_task_closed(&state, &path.task_id, true, &user_id).await {
         Ok(_) => HttpResponse::NoContent().finish(),
         Err(e) => {
             if e.error == "task-not-found" {
-                return HttpResponse::NotFound().json(e);
+                return Ok(HttpResponse::NotFound().json(e));
             }
 
             e.error_response()
         }
-    }
+    })
 }
 
 #[patch("unclose")]
@@ -688,20 +652,17 @@ pub async fn unclose_task(
     state: Data<AppState>,
     req: HttpRequest,
     path: web::Path<TaskIdPath>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match tasks::set_task_closed(&state, &path.task_id, false, &user_id).await {
+    Ok(match tasks::set_task_closed(&state, &path.task_id, false, &user_id).await {
         Ok(_) => HttpResponse::NoContent().finish(),
         Err(e) => {
             if e.error == "task-not-found" {
-                return HttpResponse::NotFound().json(e);
+                return Ok(HttpResponse::NotFound().json(e));
             }
 
             e.error_response()
         }
-    }
+    })
 }

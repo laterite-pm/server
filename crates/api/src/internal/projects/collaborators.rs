@@ -47,13 +47,10 @@ pub async fn delete_project_collaborators(
     req: HttpRequest,
     body: web::Json<ProjectCollaboratorsData>,
     path: web::Path<ProjectCollaboratorsParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match projects::delete_project_collaborators(
+    Ok(match projects::delete_project_collaborators(
         &state,
         &path.project_id,
         &user_id,
@@ -64,7 +61,7 @@ pub async fn delete_project_collaborators(
     {
         Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) => e.error_response(),
-    }
+    })
 }
 
 #[derive(Deserialize)]
@@ -89,10 +86,7 @@ pub async fn get_project_collaborators(
     query: web::Query<ProjectCollaboratorsQuery>,
     path: web::Path<ProjectCollaboratorsParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return Ok(e),
-    };
+    let user_id = get_user_id(&state, &req)?;
 
     if let Err(e) = ensure_permissions(
         user_id,
@@ -208,10 +202,7 @@ pub async fn get_indirect_project_collaborators(
     query: web::Query<ProjectCollaboratorsQuery>,
     path: web::Path<ProjectCollaboratorsParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return Ok(e),
-    };
+    let user_id = get_user_id(&state, &req)?;
 
     if let Err(e) = ensure_permissions(
         user_id,

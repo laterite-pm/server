@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::error::ErrorResponse;
+use crate::error::{ErrorResponse, LateriteApiError};
 use crate::web_auth::get_user_id;
 use actix_web::{
     get,
@@ -55,15 +55,12 @@ pub async fn get_tasks_by_field(
     req: HttpRequest,
     path: web::Path<FieldGroupPath>,
     query: web::Query<GroupsQuery>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(id) => id,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
     let field = match groupable_field(&state, &user_id, &path).await {
         Ok(t) => t,
-        Err(e) => return e,
+        Err(e) => return Ok(e),
     };
 
     let search = query.search_pattern();
@@ -83,7 +80,7 @@ pub async fn get_tasks_by_field(
                 Ok(t) => t,
                 Err(e) => {
                     error!("{e}");
-                    return e.error_response();
+                    return Ok(e.error_response());
                 }
             };
 
@@ -96,7 +93,7 @@ pub async fn get_tasks_by_field(
             groups.push(group);
         }
 
-        return HttpResponse::Ok().json(groups);
+        return Ok(HttpResponse::Ok().json(groups));
     }
 
     let options = Select::new("field_options", &state)
@@ -124,7 +121,7 @@ pub async fn get_tasks_by_field(
         }
         Err(e) => {
             error!("{e}");
-            return e.error_response();
+            return Ok(e.error_response());
         }
     };
 
@@ -140,7 +137,7 @@ pub async fn get_tasks_by_field(
             Ok(t) => t,
             Err(e) => {
                 error!("{e}");
-                return e.error_response();
+                return Ok(e.error_response());
             }
         };
 
@@ -148,7 +145,7 @@ pub async fn get_tasks_by_field(
         group.tasks = Some(tasks);
     }
 
-    HttpResponse::Ok().json(groups)
+    Ok(HttpResponse::Ok().json(groups))
 }
 
 #[derive(Deserialize)]
@@ -169,11 +166,8 @@ pub async fn get_additional_field_tasks(
     req: HttpRequest,
     path: web::Path<FieldTasksPath>,
     query: web::Query<TasksQuery>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(id) => id,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
     let path = path.into_inner();
     let group_id = path.group_id;
@@ -185,7 +179,7 @@ pub async fn get_additional_field_tasks(
 
     let field = match groupable_field(&state, &user_id, &path).await {
         Ok(t) => t,
-        Err(e) => return e,
+        Err(e) => return Ok(e),
     };
 
     let search = query.search_pattern();
@@ -201,7 +195,7 @@ pub async fn get_additional_field_tasks(
             .find(|group| Some(group.due) == bucket)
         {
             Some(g) => g,
-            None => return HttpResponse::NotFound().finish(),
+            None => return Ok(HttpResponse::NotFound().finish()),
         };
 
         let tasks = match query
@@ -215,19 +209,19 @@ pub async fn get_additional_field_tasks(
             Ok(t) => t,
             Err(e) => {
                 error!("{e}");
-                return e.error_response();
+                return Ok(e.error_response());
             }
         };
 
         group.has_more_tasks = Some(tasks.len() as u32 >= query.limit());
         group.tasks = Some(tasks);
 
-        return HttpResponse::Ok().json(group);
+        return Ok(HttpResponse::Ok().json(group));
     }
 
     let option_id = match parse_group_id(&group_id, "option") {
         Ok(id) => id,
-        Err(e) => return e,
+        Err(e) => return Ok(e),
     };
 
     let tasks = match query
@@ -241,16 +235,16 @@ pub async fn get_additional_field_tasks(
         Ok(t) => t,
         Err(e) => {
             error!("{e}");
-            return e.error_response();
+            return Ok(e.error_response());
         }
     };
 
-    HttpResponse::Ok().json(TaskFieldGroup {
+    Ok(HttpResponse::Ok().json(TaskFieldGroup {
         option_id,
         has_more_tasks: Some(tasks.len() as u32 >= query.limit()),
         tasks: Some(tasks),
         ..no_option_group()
-    })
+    }))
 }
 
 const OPTION_COLUMNS: [&str; 5] = [

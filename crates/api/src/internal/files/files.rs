@@ -137,22 +137,19 @@ pub async fn get_file(
     state: Data<AppState>,
     req: HttpRequest,
     path: web::Path<Uuid>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
     let file_id = path.into_inner();
 
     if let Err(e) = ensure_file_permission(&state, user_id, file_id, "read").await {
-        return match e.error.as_str() {
+        return Ok(match e.error.as_str() {
             "row-not-found" => HttpResponse::NotFound().json(LateriteError {
                 message: format!("File with ID '{file_id}' does not exist"),
                 error: "file-not-found".to_string(),
             }),
             _ => e.error_response(),
-        };
+        });
     }
 
     let mut row = match select_files(&state)
@@ -162,16 +159,16 @@ pub async fn get_file(
     {
         Ok(row) => row,
         Err(e) if e.error == "row-not-found" => {
-            return HttpResponse::NotFound().json(LateriteError {
+            return Ok(HttpResponse::NotFound().json(LateriteError {
                 message: format!("File with ID '{file_id}' does not exist"),
                 error: "file-not-found".to_string(),
-            })
+            }))
         }
-        Err(e) => return HttpResponse::InternalServerError().json(e),
+        Err(e) => return Ok(HttpResponse::InternalServerError().json(e)),
     };
 
     if let Err(e) = attach_urls(&state, std::slice::from_mut(&mut row)).await {
-        return HttpResponse::InternalServerError().json(e);
+        return Ok(HttpResponse::InternalServerError().json(e));
     }
 
     let variants = match Select::new("media_variants", &state)
@@ -187,7 +184,7 @@ pub async fn get_file(
         .await
     {
         Ok(variants) => variants,
-        Err(e) => return HttpResponse::InternalServerError().json(e),
+        Err(e) => return Ok(HttpResponse::InternalServerError().json(e)),
     };
 
     let variants: serde_json::Map<String, serde_json::Value> = variants
@@ -211,7 +208,7 @@ pub async fn get_file(
         }
     }
 
-    HttpResponse::Ok().json(row)
+    Ok(HttpResponse::Ok().json(row))
 }
 
 #[derive(Deserialize)]
@@ -232,10 +229,7 @@ pub async fn get_files(
     req: HttpRequest,
     params: web::Query<FilesParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return Ok(e),
-    };
+    let user_id = get_user_id(&state, &req)?;
 
     let order_by = params.order_by.checked(Files::COLUMNS)?;
 
@@ -327,27 +321,24 @@ pub async fn set_file_parent(
     req: HttpRequest,
     path: web::Path<Uuid>,
     body: web::Json<SetFileParentBody>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
     let actor = match Actor::user(user_id) {
         Ok(v) => v,
-        Err(e) => return e.error_response(),
+        Err(e) => return Ok(e.error_response()),
     };
 
     let file_id = path.into_inner();
 
     if let Err(e) = ensure_file_permission(&state, user_id, file_id, "update").await {
-        return match e.error.as_str() {
+        return Ok(match e.error.as_str() {
             "row-not-found" => HttpResponse::NotFound().json(LateriteError {
                 message: format!("File with ID '{file_id}' does not exist"),
                 error: "file-not-found".to_string(),
             }),
             _ => e.error_response(),
-        };
+        });
     }
 
     if let Err(e) = Update::new("file_associations", &state)
@@ -357,7 +348,7 @@ pub async fn set_file_parent(
         .execute()
         .await
     {
-        return HttpResponse::InternalServerError().json(e);
+        return Ok(HttpResponse::InternalServerError().json(e));
     }
 
     let activity_log = CreateActivityLogData {
@@ -372,8 +363,8 @@ pub async fn set_file_parent(
     };
 
     if let Err(e) = activity_log.insert(&state).await {
-        return HttpResponse::InternalServerError().json(e);
+        return Ok(HttpResponse::InternalServerError().json(e));
     }
 
-    HttpResponse::NoContent().finish()
+    Ok(HttpResponse::NoContent().finish())
 }

@@ -47,10 +47,7 @@ pub async fn get_task_collaborators(
     query: web::Query<TaskCollaboratorsQuery>,
     path: web::Path<TaskCollaboratorsParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return Ok(e),
-    };
+    let user_id = get_user_id(&state, &req)?;
 
     if let Err(e) = ensure_task_access(&state, Some(path.task_id), user_id).await {
         return Ok(e.error_response());
@@ -129,13 +126,10 @@ pub async fn create_task_collaborators(
     req: HttpRequest,
     body: web::Json<CreateTaskCollaboratorsData>,
     path: web::Path<CreateTaskCollaboratorsParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&app_data, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&app_data, &req)?;
 
-    match tasks::TaskCollaborators::new(path.task_id, user_id, body.user_ids.clone())
+    Ok(match tasks::TaskCollaborators::new(path.task_id, user_id, body.user_ids.clone())
         .activity_log()
         .ensure_permission()
         .create(&app_data)
@@ -144,10 +138,10 @@ pub async fn create_task_collaborators(
         Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) => {
             if e.error == "task-not-found" {
-                return HttpResponse::NotFound().json(e);
+                return Ok(HttpResponse::NotFound().json(e));
             }
 
             e.error_response()
         }
-    }
+    })
 }

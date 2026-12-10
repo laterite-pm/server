@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::error::ErrorResponse;
+use crate::error::{ErrorResponse, LateriteApiError};
 use crate::web_auth::get_user_id;
 use actix_web::{
     get,
@@ -34,11 +34,8 @@ pub async fn get_tasks_by_due(
     req: HttpRequest,
     path: web::Path<GroupPath>,
     query: web::Query<GroupsQuery>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(id) => id,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
     let search = query.search_pattern();
     let mut groups = Vec::new();
@@ -63,7 +60,7 @@ pub async fn get_tasks_by_due(
             Ok(t) => t,
             Err(e) => {
                 error!("{e}");
-                return e.error_response();
+                return Ok(e.error_response());
             }
         };
 
@@ -76,7 +73,7 @@ pub async fn get_tasks_by_due(
         groups.push(group);
     }
 
-    HttpResponse::Ok().json(groups)
+    Ok(HttpResponse::Ok().json(groups))
 }
 
 #[derive(Deserialize)]
@@ -94,18 +91,15 @@ pub async fn get_additional_due_tasks(
     req: HttpRequest,
     path: web::Path<DueTasksPath>,
     query: web::Query<TasksQuery>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(id) => id,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
     let mut group = match date_buckets(Utc::now())
         .into_iter()
         .find(|group| group.due == path.due)
     {
         Some(g) => g,
-        None => return HttpResponse::NotFound().finish(),
+        None => return Ok(HttpResponse::NotFound().finish()),
     };
 
     let search = query.search_pattern();
@@ -128,12 +122,12 @@ pub async fn get_additional_due_tasks(
         Ok(t) => t,
         Err(e) => {
             error!("{e}");
-            return e.error_response();
+            return Ok(e.error_response());
         }
     };
 
     group.has_more_tasks = Some(tasks.len() as u32 >= query.limit());
     group.tasks = Some(tasks);
 
-    HttpResponse::Ok().json(group)
+    Ok(HttpResponse::Ok().json(group))
 }

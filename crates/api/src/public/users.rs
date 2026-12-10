@@ -16,7 +16,7 @@ use laterite_core::{
     AppState,
 };
 
-use crate::error::ErrorResponse;
+use crate::error::{ErrorResponse, LateriteApiError};
 
 fn default_variant() -> String {
     "thumb".to_string()
@@ -39,26 +39,26 @@ pub async fn serve_user_avatar(
     state: Data<AppState>,
     path: web::Path<Uuid>,
     query: web::Query<AvatarQuery>,
-) -> HttpResponse {
+) -> Result<HttpResponse, LateriteApiError> {
     let avatar = match get_user_avatar(&state, path.into_inner(), &query.variant).await {
         Ok(avatar) => avatar,
-        Err(e) => return e.error_response(),
+        Err(e) => return Ok(e.error_response()),
     };
 
     // Cached briefly so a page full of avatars doesn't ask again for each one.
     let Some(avatar) = avatar else {
-        return HttpResponse::NotFound()
+        return Ok(HttpResponse::NotFound()
             .insert_header((header::CACHE_CONTROL, "public, max-age=60"))
-            .finish();
+            .finish());
     };
 
     let bytes = match state.storage.read(&avatar.hash).await {
         Ok(b) => b,
         Err(e) => {
-            return HttpResponse::InternalServerError().json(LateriteError {
+            return Ok(HttpResponse::InternalServerError().json(LateriteError {
                 message: format!("Failed to read user avatar: {e}"),
                 error: "variant-read-error".to_string(),
-            })
+            }))
         }
     };
 
@@ -69,9 +69,9 @@ pub async fn serve_user_avatar(
         "no-store"
     };
 
-    HttpResponse::Ok()
+    Ok(HttpResponse::Ok()
         .insert_header((header::CACHE_CONTROL, cache_control))
         .insert_header((header::X_CONTENT_TYPE_OPTIONS, "nosniff"))
         .content_type(avatar.mime_type)
-        .body(bytes)
+        .body(bytes))
 }

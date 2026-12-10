@@ -73,10 +73,7 @@ pub async fn query_projects(
     req: HttpRequest,
     query: web::Query<ProjectsQuery>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return Ok(e),
-    };
+    let user_id = get_user_id(&state, &req)?;
 
     let columns = query.columns.checked(Projects::COLUMNS)?;
     let order_by = query.order_by.checked(Projects::COLUMNS)?;
@@ -233,10 +230,7 @@ pub async fn query_project(
     query: web::Query<ProjectQuery>,
     path: web::Path<ProjectParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return Ok(e),
-    };
+    let user_id = get_user_id(&state, &req)?;
 
     if let Err(e) = ensure_project_access(&state, path.project_id, user_id).await {
         return Ok(e.error_response());
@@ -303,16 +297,13 @@ pub async fn create_project(
     app_data: Data<AppState>,
     req: HttpRequest,
     body: web::Json<projects::CreateProjectData>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&app_data, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&app_data, &req)?;
 
-    match projects::create_project(&app_data, &user_id, &body).await {
+    Ok(match projects::create_project(&app_data, &user_id, &body).await {
         Ok(project_id) => HttpResponse::Ok().json(json!({"project_id": project_id})),
         Err(e) => e.error_response(),
-    }
+    })
 }
 
 #[put("update")]
@@ -321,22 +312,19 @@ pub async fn update_project(
     req: HttpRequest,
     body: web::Json<projects::Project>,
     path: web::Path<ProjectParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&app_data, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&app_data, &req)?;
 
-    match projects::update_project(&app_data, &path.project_id, &user_id, &body).await {
+    Ok(match projects::update_project(&app_data, &path.project_id, &user_id, &body).await {
         Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) => {
             if e.error == "project-not-found" {
-                return HttpResponse::NotFound().json(e);
+                return Ok(HttpResponse::NotFound().json(e));
             }
 
             e.error_response()
         }
-    }
+    })
 }
 
 #[patch("archive")]
@@ -344,13 +332,10 @@ pub async fn archive_project(
     app_data: Data<AppState>,
     req: HttpRequest,
     path: web::Path<ProjectParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&app_data, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&app_data, &req)?;
 
-    match projects::archive_project(
+    Ok(match projects::archive_project(
         &app_data,
         &path.project_id,
         user_id,
@@ -361,12 +346,12 @@ pub async fn archive_project(
         Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) => {
             if e.error == "project-not-found" {
-                return HttpResponse::NotFound().json(e);
+                return Ok(HttpResponse::NotFound().json(e));
             }
 
             e.error_response()
         }
-    }
+    })
 }
 
 #[patch("unarchive")]
@@ -374,13 +359,10 @@ pub async fn unarchive_project(
     app_data: Data<AppState>,
     req: HttpRequest,
     path: web::Path<ProjectParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&app_data, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&app_data, &req)?;
 
-    match projects::archive_project(
+    Ok(match projects::archive_project(
         &app_data,
         &path.project_id,
         user_id,
@@ -391,12 +373,12 @@ pub async fn unarchive_project(
         Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) => {
             if e.error == "project-not-found" {
-                return HttpResponse::NotFound().json(e);
+                return Ok(HttpResponse::NotFound().json(e));
             }
 
             e.error_response()
         }
-    }
+    })
 }
 
 #[patch("trash")]
@@ -404,18 +386,15 @@ pub async fn trash_project(
     app_data: Data<AppState>,
     req: HttpRequest,
     path: web::Path<ProjectParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&app_data, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&app_data, &req)?;
 
     let actor = match Actor::user(user_id) {
         Ok(v) => v,
-        Err(e) => return e.error_response(),
+        Err(e) => return Ok(e.error_response()),
     };
 
-    match projects::trash_project(
+    Ok(match projects::trash_project(
         &app_data,
         &path.project_id,
         actor,
@@ -426,12 +405,12 @@ pub async fn trash_project(
         Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) => {
             if e.error == "project-not-found" {
-                return HttpResponse::NotFound().json(e);
+                return Ok(HttpResponse::NotFound().json(e));
             }
 
             e.error_response()
         }
-    }
+    })
 }
 
 #[patch("restore")]
@@ -439,18 +418,15 @@ pub async fn restore_project(
     app_data: Data<AppState>,
     req: HttpRequest,
     path: web::Path<ProjectParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&app_data, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&app_data, &req)?;
 
     let actor = match Actor::user(user_id) {
         Ok(v) => v,
-        Err(e) => return e.error_response(),
+        Err(e) => return Ok(e.error_response()),
     };
 
-    match projects::trash_project(
+    Ok(match projects::trash_project(
         &app_data,
         &path.project_id,
         actor,
@@ -461,10 +437,10 @@ pub async fn restore_project(
         Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) => {
             if e.error == "project-not-found" {
-                return HttpResponse::NotFound().json(e);
+                return Ok(HttpResponse::NotFound().json(e));
             }
 
             e.error_response()
         }
-    }
+    })
 }

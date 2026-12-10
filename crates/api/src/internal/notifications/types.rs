@@ -4,13 +4,14 @@
 use actix_web::{get, web::Data, HttpRequest, HttpResponse};
 use laterite_core::{entities::notifications::NotificationType, AppState};
 
-use crate::web_auth::get_user_id;
+use crate::{error::LateriteApiError, web_auth::get_user_id};
 
 #[get("/types")]
-pub async fn get_notification_types(state: Data<AppState>, req: HttpRequest) -> HttpResponse {
-    if let Err(response) = get_user_id(&state, &req) {
-        return response;
-    }
+pub async fn get_notification_types(
+    state: Data<AppState>,
+    req: HttpRequest,
+) -> Result<HttpResponse, LateriteApiError> {
+    get_user_id(&state, &req)?;
 
-    HttpResponse::Ok().json(NotificationType::ALL)
+    Ok(HttpResponse::Ok().json(NotificationType::ALL))
 }

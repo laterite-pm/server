@@ -14,7 +14,7 @@ use laterite_core::{
 };
 use serde::Deserialize;
 
-use crate::{error::ErrorResponse, web_auth::client_origin};
+use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::client_origin};
 
 #[derive(Deserialize)]
 struct Credentials {
@@ -42,16 +42,16 @@ pub async fn get_token(
     app_data: Data<AppState>,
     req: HttpRequest,
     creds: web::Json<Credentials>,
-) -> HttpResponse {
+) -> Result<HttpResponse, LateriteApiError> {
     let origin = client_origin(&app_data, &req);
 
     if let Err(e) = risk::ensure_sign_in_allowed(&app_data, &creds.email, origin.ip.clone()).await {
-        return e.error_response();
+        return Ok(e.error_response());
     }
 
     let auth = authenticate(&app_data, &creds.email, &creds.password).await;
 
-    match auth {
+    Ok(match auth {
         Ok(token) => {
             risk::record_sign_in(&app_data, &creds.email, origin.ip, origin.country).await;
             HttpResponse::Ok().json(token)
@@ -65,12 +65,12 @@ pub async fn get_token(
             }
 
             if e.error == "user-blocked" {
-                return HttpResponse::Forbidden().json(e);
+                return Ok(HttpResponse::Forbidden().json(e));
             }
 
             HttpResponse::Unauthorized().json(e)
         }
-    }
+    })
 }
 
 /// Trades the code a single sign-on callback handed to the app for tokens.
@@ -78,17 +78,17 @@ pub async fn get_token(
 pub async fn get_sso_token(
     app_data: Data<AppState>,
     creds: web::Json<SsoCredentials>,
-) -> HttpResponse {
-    match redeem_handoff_code(&app_data, &creds.code, creds.verifier.as_deref()).await {
+) -> Result<HttpResponse, LateriteApiError> {
+    Ok(match redeem_handoff_code(&app_data, &creds.code, creds.verifier.as_deref()).await {
         Ok(token) => HttpResponse::Ok().json(token),
         Err(e) => {
             if e.error == "invalid-sso-code" {
-                return HttpResponse::Unauthorized().json(e);
+                return Ok(HttpResponse::Unauthorized().json(e));
             }
 
             e.error_response()
         }
-    }
+    })
 }
 
 #[derive(Deserialize)]
@@ -102,10 +102,10 @@ pub async fn refresh_access_token(
     app_data: Data<AppState>,
     req: HttpRequest,
     body: web::Json<RefreshTokenBody>,
-) -> HttpResponse {
+) -> Result<HttpResponse, LateriteApiError> {
     let origin = client_origin(&app_data, &req);
 
-    match refresh_session(
+    Ok(match refresh_session(
         &app_data,
         &body.refresh_token,
         &body.access_token,
@@ -121,7 +121,7 @@ pub async fn refresh_access_token(
             "user-blocked" => HttpResponse::Forbidden().json(e),
             _ => e.error_response(),
         },
-    }
+    })
 }
 
 #[derive(Deserialize)]
@@ -134,9 +134,9 @@ struct RevokeTokenBody {
 pub async fn revoke_token(
     app_data: Data<AppState>,
     body: web::Json<RevokeTokenBody>,
-) -> HttpResponse {
-    match revoke_session(&app_data, &body.refresh_token).await {
+) -> Result<HttpResponse, LateriteApiError> {
+    Ok(match revoke_session(&app_data, &body.refresh_token).await {
         Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) => e.error_response(),
-    }
+    })
 }

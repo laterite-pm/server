@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::{error::ErrorResponse, web_auth::get_user_id};
+use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::get_user_id};
 use actix_web::{
     get, post, put,
     web::{self, Data},
@@ -38,11 +38,8 @@ pub async fn get_roles(
     state: Data<AppState>,
     req: HttpRequest,
     query: web::Query<RolesFilterParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
     if let Err(e) = ensure_permissions(
         user_id,
@@ -52,7 +49,7 @@ pub async fn get_roles(
     )
     .await
     {
-        return e.error_response();
+        return Ok(e.error_response());
     }
 
     let mut select = Select::new("roles", &state)
@@ -86,10 +83,10 @@ pub async fn get_roles(
         ]));
     }
 
-    match select.fetch_all::<Role>().await {
+    Ok(match select.fetch_all::<Role>().await {
         Ok(roles) => HttpResponse::Ok().json(roles),
         Err(e) => e.error_response(),
-    }
+    })
 }
 
 #[post("create")]
@@ -97,20 +94,17 @@ pub async fn create_role(
     state: Data<AppState>,
     req: HttpRequest,
     body: web::Json<roles::CreateRoleData>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match roles::create_role(&state, &body, &user_id).await {
+    Ok(match roles::create_role(&state, &body, &user_id).await {
         Ok(role_id) => HttpResponse::Ok().json(json!({"role_id": role_id})),
         Err(e) => match e.error.as_str() {
             "invalid-role-name" | "unknown-permission" => HttpResponse::BadRequest().json(e),
             "role-already-exists" => HttpResponse::Conflict().json(e),
             _ => e.error_response(),
         },
-    }
+    })
 }
 
 #[derive(Deserialize)]
@@ -124,19 +118,19 @@ pub async fn get_role_permissions(
     state: Data<AppState>,
     req: HttpRequest,
     query: web::Query<RoleParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match roles::get_role_permissions(&state, &query.role_id, query.associated_id, &user_id).await {
+    let permissions =
+        roles::get_role_permissions(&state, &query.role_id, query.associated_id, &user_id).await;
+
+    Ok(match permissions {
         Ok(permissions) => HttpResponse::Ok().json(json!({"data": permissions})),
         Err(e) => match e.error.as_str() {
             "role-not-found" => HttpResponse::NotFound().json(e),
             _ => e.error_response(),
         },
-    }
+    })
 }
 
 #[put("{role_id}/update")]
@@ -145,13 +139,10 @@ pub async fn update_role(
     req: HttpRequest,
     path: web::Path<RoleParams>,
     body: web::Json<roles::UpdateRoleData>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match roles::update_role(&state, &path.role_id, &body, &user_id).await {
+    Ok(match roles::update_role(&state, &path.role_id, &body, &user_id).await {
         Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) => match e.error.as_str() {
             "role-not-found" => HttpResponse::NotFound().json(e),
@@ -159,5 +150,5 @@ pub async fn update_role(
             "role-already-exists" => HttpResponse::Conflict().json(e),
             _ => e.error_response(),
         },
-    }
+    })
 }

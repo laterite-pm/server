@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::{error::ErrorResponse, web_auth::get_user_id};
+use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::get_user_id};
 use actix_web::{
     get,
     web::{self, Data},
@@ -37,16 +37,13 @@ pub async fn get_project_delete_summary(
     state: Data<AppState>,
     req: HttpRequest,
     path: web::Path<ProjectParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
     if let Err(e) =
         ensure_permissions(user_id, &[path.project_id], &["projects:delete"], &state).await
     {
-        return e.error_response();
+        return Ok(e.error_response());
     }
 
     let prefix = &state.config.database.table_prefix;
@@ -87,11 +84,11 @@ pub async fn get_project_delete_summary(
     .fetch_one(&state.db_pool)
     .await;
 
-    match summary {
+    Ok(match summary {
         Ok(d) => HttpResponse::Ok().json(d),
         Err(e) => HttpResponse::InternalServerError().json(LateriteError {
             message: format!("Failed to load project delete summary: {e}"),
             error: "project-delete-summary-error".to_string(),
         }),
-    }
+    })
 }

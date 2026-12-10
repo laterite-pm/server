@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::error::ErrorResponse;
+use crate::error::{ErrorResponse, LateriteApiError};
 use crate::web_auth::get_user_id;
 use actix_web::{
     get,
@@ -35,11 +35,8 @@ pub async fn get_tasks_by_section(
     req: HttpRequest,
     path: web::Path<GroupPath>,
     query: web::Query<GroupsQuery>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(id) => id,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
     let mut sections = match Select::new("task_sections", &state)
         .columns(SECTION_COLUMNS)
@@ -55,18 +52,18 @@ pub async fn get_tasks_by_section(
         Ok(s) => s,
         Err(e) => {
             error!("{e}");
-            return e.error_response();
+            return Ok(e.error_response());
         }
     };
 
     if sections.is_empty() {
-        return HttpResponse::NotFound().json(LateriteError {
+        return Ok(HttpResponse::NotFound().json(LateriteError {
             message: format!(
                 "No task sections found with associated_id '{}'",
                 path.associated_id
             ),
             error: "task-sections-not-found".to_string(),
-        });
+        }));
     }
 
     let search = query.search_pattern();
@@ -91,7 +88,7 @@ pub async fn get_tasks_by_section(
             Ok(t) => t,
             Err(e) => {
                 error!("{e}");
-                return e.error_response();
+                return Ok(e.error_response());
             }
         };
 
@@ -99,7 +96,7 @@ pub async fn get_tasks_by_section(
         section.tasks = Some(tasks);
     }
 
-    HttpResponse::Ok().json(sections)
+    Ok(HttpResponse::Ok().json(sections))
 }
 
 #[derive(Deserialize)]
@@ -117,11 +114,8 @@ pub async fn get_additional_section_tasks(
     req: HttpRequest,
     path: web::Path<SectionTasksPath>,
     query: web::Query<TasksQuery>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(id) => id,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
     let tasks = match query
         .page(&state, section_tasks(
@@ -138,18 +132,18 @@ pub async fn get_additional_section_tasks(
         Ok(t) => t,
         Err(e) => {
             error!("{e}");
-            return e.error_response();
+            return Ok(e.error_response());
         }
     };
 
-    HttpResponse::Ok().json(TaskSection {
+    Ok(HttpResponse::Ok().json(TaskSection {
         section_id: Some(path.section_id),
         section_name: None,
         section_color: None,
         section_order_key: None,
         has_more_tasks: Some(tasks.len() as u32 >= query.limit()),
         tasks: Some(tasks),
-    })
+    }))
 }
 
 async fn section_tasks<'a>(

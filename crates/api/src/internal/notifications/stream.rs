@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use actix_web::{get, web, Error, HttpRequest, HttpResponse};
+use actix_web::{get, web, Error, HttpRequest, HttpResponse, ResponseError};
 use actix_ws::Message;
 use futures_util::StreamExt;
 use serde::Deserialize;
@@ -24,7 +24,7 @@ pub async fn notifications_websocket(
 ) -> Result<HttpResponse, Error> {
     let user_id = match get_user_id_from_token(&state, &query.token) {
         Ok(user_id) => user_id,
-        Err(response) => return Ok(response),
+        Err(e) => return Ok(e.error_response()),
     };
 
     let (response, mut session, mut messages) = actix_ws::handle(&request, body)?;

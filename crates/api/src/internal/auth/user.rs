@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::web_auth::get_user_id;
+use crate::{error::LateriteApiError, web_auth::get_user_id};
 use laterite_core::{
     entities::settings,
     entities::users::{self},
@@ -30,18 +30,18 @@ struct AssociatedQuery {
 }
 
 #[get("")]
-pub async fn get_user_data(state: Data<AppState>, req: HttpRequest) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+pub async fn get_user_data(
+    state: Data<AppState>,
+    req: HttpRequest,
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
     let user_data = match users::user_data(user_id, &state).await {
         Ok(v) => v,
-        Err(e) => return HttpResponse::InternalServerError().json(e),
+        Err(e) => return Ok(HttpResponse::InternalServerError().json(e)),
     };
 
-    return HttpResponse::Ok().json(user_data);
+    return Ok(HttpResponse::Ok().json(user_data));
 }
 
 #[get("permissions")]
@@ -49,16 +49,13 @@ pub async fn get_permissions(
     state: Data<AppState>,
     req: HttpRequest,
     query: web::Query<AssociatedQuery>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match users::get_user_permissions(user_id, query.associated_id, &state).await {
+    Ok(match users::get_user_permissions(user_id, query.associated_id, &state).await {
         Ok(permissions) => HttpResponse::Ok().json(json!({ "data": permissions })),
         Err(e) => HttpResponse::InternalServerError().json(e),
-    }
+    })
 }
 
 #[put("update")]
@@ -66,15 +63,12 @@ pub async fn update_user(
     state: Data<AppState>,
     req: HttpRequest,
     body: web::Json<users::User>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
     match users::update_user(&state, &user_id, &user_id, &body).await {
-        Ok(_) => return HttpResponse::NoContent().finish(),
-        Err(e) => return HttpResponse::InternalServerError().json(e),
+        Ok(_) => return Ok(HttpResponse::NoContent().finish()),
+        Err(e) => return Ok(HttpResponse::InternalServerError().json(e)),
     };
 }
 
@@ -83,17 +77,14 @@ pub async fn update_user_settings(
     state: Data<AppState>,
     req: HttpRequest,
     body: web::Json<Map<String, Value>>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match settings::update_user_settings(&state, &body, &user_id).await {
+    Ok(match settings::update_user_settings(&state, &body, &user_id).await {
         Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) => match e.error.as_str() {
             "unknown-setting" | "invalid-setting-value" => HttpResponse::BadRequest().json(e),
             _ => HttpResponse::InternalServerError().json(e),
         },
-    }
+    })
 }

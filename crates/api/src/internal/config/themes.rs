@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::web_auth::get_user_id;
+use crate::{error::LateriteApiError, web_auth::get_user_id};
 use actix_web::{
     get,
     web::{self, Data, Path},
@@ -22,16 +22,16 @@ pub fn themes_router() -> Scope {
 }
 
 #[get("")]
-pub async fn get_themes(state: Data<AppState>, req: HttpRequest) -> HttpResponse {
-    match get_user_id(&state, &req) {
-        Ok(_) => (),
-        Err(e) => return e,
-    };
+pub async fn get_themes(
+    state: Data<AppState>,
+    req: HttpRequest,
+) -> Result<HttpResponse, LateriteApiError> {
+    get_user_id(&state, &req)?;
 
-    match themes::get_themes(&state).await {
+    Ok(match themes::get_themes(&state).await {
         Ok(d) => HttpResponse::Ok().json(d),
         Err(e) => HttpResponse::InternalServerError().json(e),
-    }
+    })
 }
 
 #[derive(Deserialize)]
@@ -44,17 +44,14 @@ pub async fn get_theme(
     state: Data<AppState>,
     req: HttpRequest,
     path: Path<ThemeIdPath>,
-) -> HttpResponse {
+) -> Result<HttpResponse, LateriteApiError> {
     // The default theme should not be behind authentication
     if path.theme_id != "default" {
-        match get_user_id(&state, &req) {
-            Ok(_) => (),
-            Err(e) => return e,
-        };
+        get_user_id(&state, &req)?;
     }
 
-    match themes::get_theme(&state, &path.theme_id).await {
+    Ok(match themes::get_theme(&state, &path.theme_id).await {
         Ok(d) => HttpResponse::Ok().json(d),
         Err(e) => HttpResponse::InternalServerError().json(e),
-    }
+    })
 }

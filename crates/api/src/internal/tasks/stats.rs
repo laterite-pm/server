@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::web_auth::get_user_id;
+use crate::{error::LateriteApiError, web_auth::get_user_id};
 use actix_web::{
     get,
     web::{self, Data},
@@ -38,19 +38,16 @@ pub async fn get_task_stats(
     state: Data<AppState>,
     req: HttpRequest,
     params: web::Query<TaskStatsParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
     let days = params.days.unwrap_or(10);
 
     if !(1..=90).contains(&days) {
-        return HttpResponse::BadRequest().json(LateriteError {
+        return Ok(HttpResponse::BadRequest().json(LateriteError {
             message: format!("'days' must be between 1 and 90, got {days}"),
             error: "invalid-days".to_string(),
-        });
+        }));
     }
 
     let today = Utc::now()
@@ -58,7 +55,7 @@ pub async fn get_task_stats(
         .and_time(Default::default())
         .and_utc();
 
-    match laterite_stats::get_task_series(
+    Ok(match laterite_stats::get_task_series(
         &state,
         StatsScope::User(user_id),
         params.metric,
@@ -72,7 +69,7 @@ pub async fn get_task_stats(
             HttpResponse::Ok().json(TaskStatsResponse { current, previous })
         }
         Err(e) => HttpResponse::InternalServerError().json(e),
-    }
+    })
 }
 
 #[derive(Deserialize)]
@@ -92,19 +89,16 @@ pub async fn get_due_tasks(
     state: Data<AppState>,
     req: HttpRequest,
     params: web::Query<DueTasksParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
     let days = params.days.unwrap_or(7);
 
     if !(1..=90).contains(&days) {
-        return HttpResponse::BadRequest().json(LateriteError {
+        return Ok(HttpResponse::BadRequest().json(LateriteError {
             message: format!("'days' must be between 1 and 90, got {days}"),
             error: "invalid-days".to_string(),
-        });
+        }));
     }
 
     let today = Utc::now()
@@ -112,7 +106,7 @@ pub async fn get_due_tasks(
         .and_time(Default::default())
         .and_utc();
 
-    match laterite_stats::count_due_tasks(
+    Ok(match laterite_stats::count_due_tasks(
         &state,
         StatsScope::User(user_id),
         today,
@@ -122,5 +116,5 @@ pub async fn get_due_tasks(
     {
         Ok(due) => HttpResponse::Ok().json(DueTasksResponse { due }),
         Err(e) => HttpResponse::InternalServerError().json(e),
-    }
+    })
 }

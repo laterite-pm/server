@@ -20,7 +20,7 @@ use laterite_core::{
 use log::warn;
 use serde::Deserialize;
 
-use crate::{error::ErrorResponse, web_auth::client_origin};
+use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::client_origin};
 
 const STATE_COOKIE: &str = "lt_sso_state";
 const COOKIE_PATH: &str = "/api/sso";
@@ -76,12 +76,12 @@ pub async fn start(
     state: Data<AppState>,
     path: web::Path<String>,
     query: web::Query<StartQuery>,
-) -> HttpResponse {
+) -> Result<HttpResponse, LateriteApiError> {
     let Some(provider) = SsoProvider::from_name(&path) else {
-        return HttpResponse::NotFound().json(LateriteError {
+        return Ok(HttpResponse::NotFound().json(LateriteError {
             message: format!("Unknown sign-in provider '{path}'"),
             error: "unknown-sso-provider".to_string(),
-        });
+        }));
     };
 
     let desktop = match (query.desktop_port, query.challenge.as_deref()) {
@@ -99,22 +99,22 @@ pub async fn start(
             })
         }
         _ => {
-            return HttpResponse::BadRequest().json(LateriteError {
+            return Ok(HttpResponse::BadRequest().json(LateriteError {
                 message: "'desktop_port' and 'challenge' have to be passed together, with the challenge as a SHA-256 hash in lowercase hex.".to_string(),
                 error: "invalid-sso-request".to_string(),
-            })
+            }))
         }
     };
 
     let sso = match start_sso(&state, provider, query.redirect.as_deref(), desktop) {
         Ok(sso) => sso,
         Err(e) => {
-            return sign_in_redirect(
+            return Ok(sign_in_redirect(
                 &state,
                 query.redirect.as_deref(),
                 query.desktop_port,
                 SsoOutcome::Error(&e.error),
-            )
+            ))
         }
     };
 
@@ -127,11 +127,11 @@ pub async fn start(
         .max_age(Duration::minutes(10))
         .finish();
 
-    HttpResponse::Found()
+    Ok(HttpResponse::Found()
         .insert_header((header::LOCATION, sso.authorize_url))
         .insert_header((header::CACHE_CONTROL, "no-store"))
         .cookie(cookie)
-        .finish()
+        .finish())
 }
 
 /// Where the provider sends the browser back to. Always answers with a
@@ -145,12 +145,12 @@ pub async fn callback(
     req: HttpRequest,
     path: web::Path<String>,
     query: web::Query<CallbackQuery>,
-) -> HttpResponse {
+) -> Result<HttpResponse, LateriteApiError> {
     let Some(provider) = SsoProvider::from_name(&path) else {
-        return HttpResponse::NotFound().json(LateriteError {
+        return Ok(HttpResponse::NotFound().json(LateriteError {
             message: format!("Unknown sign-in provider '{path}'"),
             error: "unknown-sso-provider".to_string(),
-        });
+        }));
     };
 
     let nonce = req.cookie(STATE_COOKIE);
@@ -163,7 +163,7 @@ pub async fn callback(
     ) {
         Ok(sso_state) => sso_state,
         Err((e, desktop_port)) => {
-            return sign_in_redirect(&state, None, desktop_port, SsoOutcome::Error(&e.error))
+            return Ok(sign_in_redirect(&state, None, desktop_port, SsoOutcome::Error(&e.error)))
         }
     };
     let redirect = sso_state.redirect.as_deref();
@@ -171,25 +171,25 @@ pub async fn callback(
 
     // The provider leaves the code out when the user declines.
     let Some(code) = query.code.as_deref() else {
-        return sign_in_redirect(
+        return Ok(sign_in_redirect(
             &state,
             redirect,
             desktop_port,
             SsoOutcome::Error("sso-cancelled"),
-        );
+        ));
     };
 
     let identity = match fetch_identity(&state, provider, code).await {
         Ok(identity) => identity,
         Err(e) => {
-            return sign_in_redirect(&state, redirect, desktop_port, SsoOutcome::Error(&e.error))
+            return Ok(sign_in_redirect(&state, redirect, desktop_port, SsoOutcome::Error(&e.error)))
         }
     };
 
     let origin = client_origin(&state, &req);
 
     if let Err(e) = risk::ensure_sign_in_allowed(&state, &identity.email, origin.ip.clone()).await {
-        return sign_in_redirect(&state, redirect, desktop_port, SsoOutcome::Error(&e.error));
+        return Ok(sign_in_redirect(&state, redirect, desktop_port, SsoOutcome::Error(&e.error)));
     }
 
     let signed_in = match authenticate_sso(&state, provider, &identity).await {
@@ -205,7 +205,7 @@ pub async fn callback(
         Err(e) => Err(e),
     };
 
-    match signed_in {
+    Ok(match signed_in {
         Ok((user, code)) => {
             risk::record_sign_in(&state, &user.email, origin.ip, origin.country).await;
             sign_in_redirect(&state, redirect, desktop_port, SsoOutcome::Code(&code))
@@ -220,5 +220,5 @@ pub async fn callback(
 
             sign_in_redirect(&state, redirect, desktop_port, SsoOutcome::Error(&e.error))
         }
-    }
+    })
 }

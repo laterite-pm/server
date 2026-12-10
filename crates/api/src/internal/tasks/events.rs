@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::web_auth::get_user_id;
+use crate::{error::LateriteApiError, web_auth::get_user_id};
 use actix_web::{
     post,
     web::{self, Data},
@@ -46,11 +46,8 @@ pub async fn schedule_task_events(
     req: HttpRequest,
     path: web::Path<CreateTaskEventsPath>,
     body: web::Json<CreateTaskEventsBody>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
     let events = body
         .events
@@ -73,10 +70,10 @@ pub async fn schedule_task_events(
         match planner::create_planner_event(&state, &event, user_id).await {
             Ok(_) => (),
             Err(e) => {
-                return HttpResponse::InternalServerError().json(e);
+                return Ok(HttpResponse::InternalServerError().json(e));
             }
         };
     }
 
-    HttpResponse::NoContent().finish()
+    Ok(HttpResponse::NoContent().finish())
 }

@@ -49,10 +49,7 @@ pub async fn get_directories(
     req: HttpRequest,
     params: web::Query<DirectoriesParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return Ok(e),
-    };
+    let user_id = get_user_id(&state, &req)?;
 
     let resource_ids = match get_task_permission_associated_ids(&state, params.associated_id).await {
         Ok(ids) => ids,
@@ -109,11 +106,8 @@ pub async fn get_directory_path(
     state: Data<AppState>,
     req: HttpRequest,
     path: web::Path<DirectoryPathParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
     let (associated_id,) = match Select::new("directories", &state)
         .column("directory_associated_id")
@@ -123,21 +117,21 @@ pub async fn get_directory_path(
     {
         Ok(row) => row,
         Err(e) if e.error == "row-not-found" => {
-            return HttpResponse::NotFound().json(LateriteError {
+            return Ok(HttpResponse::NotFound().json(LateriteError {
                 message: format!("Directory with ID '{}' does not exist", path.directory_id),
                 error: "directory-not-found".to_string(),
-            })
+            }))
         }
-        Err(e) => return HttpResponse::InternalServerError().json(e),
+        Err(e) => return Ok(HttpResponse::InternalServerError().json(e)),
     };
 
     let resource_ids = match get_task_permission_associated_ids(&state, associated_id).await {
         Ok(ids) => ids,
-        Err(e) => return HttpResponse::InternalServerError().json(e),
+        Err(e) => return Ok(HttpResponse::InternalServerError().json(e)),
     };
 
     if let Err(e) = ensure_permissions(user_id, &resource_ids, &["files:read"], &state).await {
-        return e.error_response();
+        return Ok(e.error_response());
     }
 
     let rows = sqlx::query_as::<_, DirectoryPathEntry>(
@@ -160,13 +154,13 @@ pub async fn get_directory_path(
     .fetch_all(&state.db_pool)
     .await;
 
-    match rows {
+    Ok(match rows {
         Ok(d) => HttpResponse::Ok().json(d),
         Err(e) => HttpResponse::InternalServerError().json(LateriteError {
             message: format!("Failed to load directory path: {e}"),
             error: "directory-path-error".to_string(),
         }),
-    }
+    })
 }
 
 #[post("")]
@@ -174,13 +168,10 @@ pub async fn create(
     state: Data<AppState>,
     req: HttpRequest,
     body: web::Json<CreateDirectoryData>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match create_directory(&state, &user_id, &body).await {
+    Ok(match create_directory(&state, &user_id, &body).await {
         Ok(directory_id) => HttpResponse::Ok().json(directory_id),
         Err(e) => match e.error.as_str() {
             "foreign-key-violation" | "parent-directory-not-found" => {
@@ -189,5 +180,5 @@ pub async fn create(
             "duplicate-association" => HttpResponse::Conflict().json(e),
             _ => e.error_response(),
         },
-    }
+    })
 }

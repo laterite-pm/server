@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::error::ErrorResponse;
+use crate::error::{ErrorResponse, LateriteApiError};
 use crate::web_auth::get_user_id;
 use actix_web::{
     delete, get, post, put,
@@ -64,15 +64,12 @@ pub async fn get_project_fields(
     state: Data<AppState>,
     req: HttpRequest,
     path: web::Path<ProjectFieldsParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
     if let Err(e) = ensure_permissions(user_id, &[path.project_id], &["fields:read"], &state).await
     {
-        return e.error_response();
+        return Ok(e.error_response());
     }
 
     let prefix = &state.config.database.table_prefix;
@@ -104,10 +101,10 @@ pub async fn get_project_fields(
         .await
     {
         Ok(d) => d,
-        Err(e) => return e.error_response(),
+        Err(e) => return Ok(e.error_response()),
     };
 
-    HttpResponse::Ok().json(fields)
+    Ok(HttpResponse::Ok().json(fields))
 }
 
 #[post("create")]
@@ -116,19 +113,16 @@ pub async fn create_project_field(
     req: HttpRequest,
     body: web::Json<fields::CreateFieldData>,
     path: web::Path<ProjectFieldsParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match fields::create_field(&state, "project", &path.project_id, &body, &user_id).await {
+    Ok(match fields::create_field(&state, "project", &path.project_id, &body, &user_id).await {
         Ok(field_id) => HttpResponse::Ok().json(json!({"field_id": field_id})),
         Err(e) => match e.error.as_str() {
             "invalid-field-config" => HttpResponse::BadRequest().json(e),
             _ => e.error_response(),
         },
-    }
+    })
 }
 
 #[put("update")]
@@ -137,13 +131,10 @@ pub async fn update_project_field(
     req: HttpRequest,
     body: web::Json<fields::UpdateFieldData>,
     path: web::Path<ProjectFieldParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match fields::update_field(
+    Ok(match fields::update_field(
         &state,
         &path.field_id,
         "project",
@@ -159,7 +150,7 @@ pub async fn update_project_field(
             "empty-body" | "invalid-field-config" => HttpResponse::BadRequest().json(e),
             _ => e.error_response(),
         },
-    }
+    })
 }
 
 #[delete("")]
@@ -167,13 +158,10 @@ pub async fn delete_project_field(
     state: Data<AppState>,
     req: HttpRequest,
     path: web::Path<ProjectFieldParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match fields::delete_field(
+    Ok(match fields::delete_field(
         &state,
         &path.field_id,
         "project",
@@ -187,7 +175,7 @@ pub async fn delete_project_field(
             "field-not-found" => HttpResponse::NotFound().json(e),
             _ => e.error_response(),
         },
-    }
+    })
 }
 
 #[post("create")]
@@ -196,13 +184,10 @@ pub async fn create_project_field_option(
     req: HttpRequest,
     body: web::Json<options::CreateFieldOptionData>,
     path: web::Path<ProjectFieldParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match options::create_field_option(
+    Ok(match options::create_field_option(
         &state,
         "project",
         &path.project_id,
@@ -218,7 +203,7 @@ pub async fn create_project_field_option(
             "field-options-not-supported" => HttpResponse::BadRequest().json(e),
             _ => e.error_response(),
         },
-    }
+    })
 }
 
 #[put("{option_id}/update")]
@@ -227,13 +212,10 @@ pub async fn update_project_field_option(
     req: HttpRequest,
     body: web::Json<options::UpdateFieldOptionData>,
     path: web::Path<ProjectFieldOptionParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match options::update_field_option(
+    Ok(match options::update_field_option(
         &state,
         "project",
         &path.project_id,
@@ -250,7 +232,7 @@ pub async fn update_project_field_option(
             "empty-body" => HttpResponse::BadRequest().json(e),
             _ => e.error_response(),
         },
-    }
+    })
 }
 
 #[delete("{option_id}")]
@@ -258,13 +240,10 @@ pub async fn delete_project_field_option(
     state: Data<AppState>,
     req: HttpRequest,
     path: web::Path<ProjectFieldOptionParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match options::delete_field_option(
+    Ok(match options::delete_field_option(
         &state,
         "project",
         &path.project_id,
@@ -279,5 +258,5 @@ pub async fn delete_project_field_option(
             "field-not-found" | "option-not-found" => HttpResponse::NotFound().json(e),
             _ => e.error_response(),
         },
-    }
+    })
 }

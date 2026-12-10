@@ -10,7 +10,7 @@ use serde::Deserialize;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::{error::ErrorResponse, web_auth::get_user_id};
+use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::get_user_id};
 use laterite_core::{
     database::query_v1::JsonRow,
     entities::notifications::{get_delivery, unread_delivery_count, user_deliveries_select},
@@ -28,13 +28,10 @@ pub async fn get_notifications(
     state: Data<AppState>,
     req: HttpRequest,
     query: web::Query<NotificationsQuery>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match user_deliveries_select(&state, user_id)
+    Ok(match user_deliveries_select(&state, user_id)
         .limit(query.limit)
         .offset(query.offset)
         .fetch_all::<JsonRow>()
@@ -42,20 +39,20 @@ pub async fn get_notifications(
     {
         Ok(d) => HttpResponse::Ok().json(d),
         Err(e) => e.error_response(),
-    }
+    })
 }
 
 #[get("unread-count")]
-pub async fn get_unread_count(state: Data<AppState>, req: HttpRequest) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+pub async fn get_unread_count(
+    state: Data<AppState>,
+    req: HttpRequest,
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match unread_delivery_count(&state, user_id).await {
+    Ok(match unread_delivery_count(&state, user_id).await {
         Ok(count) => HttpResponse::Ok().json(json!({ "count": count })),
         Err(e) => e.error_response(),
-    }
+    })
 }
 
 #[derive(Deserialize)]
@@ -68,15 +65,12 @@ pub async fn get_notification_delivery(
     state: Data<AppState>,
     req: HttpRequest,
     path: web::Path<DeliveryParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match get_delivery(&state, user_id, path.delivery_id).await {
+    Ok(match get_delivery(&state, user_id, path.delivery_id).await {
         Ok(d) => HttpResponse::Ok().json(d),
         Err(e) if e.error == "notification-not-found" => HttpResponse::NotFound().json(e),
         Err(e) => e.error_response(),
-    }
+    })
 }

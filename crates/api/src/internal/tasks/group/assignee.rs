@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::error::ErrorResponse;
+use crate::error::{ErrorResponse, LateriteApiError};
 use crate::web_auth::get_user_id;
 use actix_web::{
     get,
@@ -37,11 +37,8 @@ pub async fn get_tasks_by_assignee(
     req: HttpRequest,
     path: web::Path<GroupPath>,
     query: web::Query<GroupsQuery>,
-) -> HttpResponse {
-    let viewer_id = match get_user_id(&state, &req) {
-        Ok(id) => id,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let viewer_id = get_user_id(&state, &req)?;
 
     let search = query.search_pattern();
     let mut groups = match path.association_type {
@@ -107,7 +104,7 @@ pub async fn get_tasks_by_assignee(
                 }
                 Err(e) => {
                     error!("{e}");
-                    return e.error_response();
+                    return Ok(e.error_response());
                 }
             }
         }
@@ -122,14 +119,14 @@ pub async fn get_tasks_by_assignee(
             {
                 Ok(group) => vec![group],
                 Err(e) if e.error == "row-not-found" => {
-                    return HttpResponse::NotFound().json(LateriteError {
+                    return Ok(HttpResponse::NotFound().json(LateriteError {
                         message: format!("User with ID '{}' does not exist", path.associated_id),
                         error: "user-not-found".to_string(),
-                    })
+                    }))
                 }
                 Err(e) => {
                     error!("{e}");
-                    return e.error_response();
+                    return Ok(e.error_response());
                 }
             }
         }
@@ -151,7 +148,7 @@ pub async fn get_tasks_by_assignee(
             Ok(t) => t,
             Err(e) => {
                 error!("{e}");
-                return e.error_response();
+                return Ok(e.error_response());
             }
         };
 
@@ -159,7 +156,7 @@ pub async fn get_tasks_by_assignee(
         group.tasks = Some(tasks);
     }
 
-    HttpResponse::Ok().json(groups)
+    Ok(HttpResponse::Ok().json(groups))
 }
 
 #[derive(Deserialize)]
@@ -177,15 +174,12 @@ pub async fn get_additional_assignee_tasks(
     req: HttpRequest,
     path: web::Path<AssigneeTasksPath>,
     query: web::Query<TasksQuery>,
-) -> HttpResponse {
-    let viewer_id = match get_user_id(&state, &req) {
-        Ok(id) => id,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let viewer_id = get_user_id(&state, &req)?;
 
     let user_id = match parse_group_id(&path.user_id, "user") {
         Ok(id) => id,
-        Err(e) => return e,
+        Err(e) => return Ok(e),
     };
 
     let tasks = match query
@@ -203,16 +197,16 @@ pub async fn get_additional_assignee_tasks(
         Ok(t) => t,
         Err(e) => {
             error!("{e}");
-            return e.error_response();
+            return Ok(e.error_response());
         }
     };
 
-    HttpResponse::Ok().json(TaskAssigneeGroup {
+    Ok(HttpResponse::Ok().json(TaskAssigneeGroup {
         user_id,
         has_more_tasks: Some(tasks.len() as u32 >= query.limit()),
         tasks: Some(tasks),
         ..no_assignee_group()
-    })
+    }))
 }
 
 fn no_assignee_group() -> TaskAssigneeGroup {

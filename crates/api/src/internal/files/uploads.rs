@@ -11,7 +11,7 @@ use laterite_core::{
     AppState,
 };
 use crate::{
-    error::ErrorResponse,
+    error::{ErrorResponse, LateriteApiError},
     upload::store_upload,
     web_auth::get_user_id,
 };
@@ -60,14 +60,11 @@ async fn upload_files(
     state: web::Data<AppState>,
     req: HttpRequest,
     mut payload: Multipart,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
     if let Err(e) = risk::ensure_allowed(&state, RiskSubject::User(user_id)).await {
-        return e.error_response();
+        return Ok(e.error_response());
     }
 
     let mut metadata: Option<UploadMeta> = None;
@@ -77,10 +74,10 @@ async fn upload_files(
         let mut field = match field {
             Ok(field) => field,
             Err(e) => {
-                return HttpResponse::BadRequest().json(LateriteError {
+                return Ok(HttpResponse::BadRequest().json(LateriteError {
                     message: format!("Invalid multipart payload: {e}"),
                     error: "invalid-multipart-payload".to_string(),
-                });
+                }));
             }
         };
 
@@ -98,16 +95,16 @@ async fn upload_files(
             let buf = match field.bytes(MAX_TEXT_FIELD_SIZE).await {
                 Ok(Ok(buf)) => buf,
                 Ok(Err(e)) => {
-                    return HttpResponse::BadRequest().json(LateriteError {
+                    return Ok(HttpResponse::BadRequest().json(LateriteError {
                         message: format!("Invalid multipart payload: {e}"),
                         error: "invalid-multipart-payload".to_string(),
-                    })
+                    }))
                 }
                 Err(_) => {
-                    return HttpResponse::PayloadTooLarge().json(LateriteError {
+                    return Ok(HttpResponse::PayloadTooLarge().json(LateriteError {
                         message: format!("Text field '{field_name:?}' is too large"),
                         error: "field-too-large".to_string(),
-                    })
+                    }))
                 }
             };
 
@@ -115,10 +112,10 @@ async fn upload_files(
                 let meta: UploadMeta = match serde_json::from_slice(&buf) {
                     Ok(meta) => meta,
                     Err(e) => {
-                        return HttpResponse::BadRequest().json(LateriteError {
+                        return Ok(HttpResponse::BadRequest().json(LateriteError {
                             message: format!("Invalid meta JSON: {e}"),
                             error: "invalid-metadata".to_string(),
-                        });
+                        }));
                     }
                 };
 
@@ -135,13 +132,13 @@ async fn upload_files(
                 .await
                 {
                     Ok(ids) => ids,
-                    Err(e) => return HttpResponse::InternalServerError().json(e),
+                    Err(e) => return Ok(HttpResponse::InternalServerError().json(e)),
                 };
 
                 if let Err(e) =
                     ensure_permissions(user_id, &resource_ids, &["files:create"], &state).await
                 {
-                    return e.error_response();
+                    return Ok(e.error_response());
                 }
 
                 metadata = Some(meta);
@@ -151,10 +148,10 @@ async fn upload_files(
         }
 
         let Some(meta) = &metadata else {
-            return HttpResponse::BadRequest().json(LateriteError {
+            return Ok(HttpResponse::BadRequest().json(LateriteError {
                 message: "The meta field must be sent before any file parts".to_string(),
                 error: "missing-metadata".to_string(),
-            });
+            }));
         };
 
         let written_file = match store_upload(&mut field, &state.storage, MAX_FILE_SIZE).await {
@@ -172,11 +169,11 @@ async fn upload_files(
                     .await;
                 }
 
-                return match e.error.as_str() {
+                return Ok(match e.error.as_str() {
                     "invalid-multipart-payload" => HttpResponse::BadRequest().json(e),
                     "file-too-large" => HttpResponse::PayloadTooLarge().json(e),
                     _ => HttpResponse::InternalServerError().json(e),
-                };
+                });
             }
         };
 
@@ -231,11 +228,11 @@ async fn upload_files(
         let file_id = match result {
             Ok(file_id) => file_id,
             Err(e) => {
-                return match e.error.as_str() {
+                return Ok(match e.error.as_str() {
                     "foreign-key-violation" => HttpResponse::UnprocessableEntity().json(e),
                     "image-decode-error" => HttpResponse::UnprocessableEntity().json(e),
                     _ => HttpResponse::InternalServerError().json(e),
-                };
+                });
             }
         };
 
@@ -253,11 +250,11 @@ async fn upload_files(
     }
 
     if files.is_empty() {
-        return HttpResponse::BadRequest().json(LateriteError {
+        return Ok(HttpResponse::BadRequest().json(LateriteError {
             message: "No file parts were included in the multipart payload".to_string(),
             error: "no-files-uploaded".to_string(),
-        });
+        }));
     }
 
-    HttpResponse::Ok().json(json!({"file_ids": files}))
+    Ok(HttpResponse::Ok().json(json!({"file_ids": files})))
 }

@@ -15,7 +15,7 @@ use serde::Deserialize;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::{error::ErrorResponse, web_auth::get_user_id};
+use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::get_user_id};
 
 pub fn email_invitations_router() -> Scope {
     web::scope("/email-invitations")
@@ -30,29 +30,29 @@ pub fn email_invitations_router() -> Scope {
 async fn validate(
     state: Data<AppState>,
     body: web::Json<email_invitations::ValidateEmailInvitationData>,
-) -> HttpResponse {
-    match email_invitations::validate_email_invitation(&state, &body.token).await {
+) -> Result<HttpResponse, LateriteApiError> {
+    Ok(match email_invitations::validate_email_invitation(&state, &body.token).await {
         Ok(email) => HttpResponse::Ok().json(json!({ "email": email })),
         Err(e) => match e.error.as_str() {
             "invalid-invitation" => HttpResponse::BadRequest().json(e),
             _ => HttpResponse::InternalServerError().json(e),
         },
-    }
+    })
 }
 
 #[post("accept")]
 async fn accept(
     state: Data<AppState>,
     body: web::Json<email_invitations::AcceptEmailInvitationData>,
-) -> HttpResponse {
-    match email_invitations::accept_email_invitation(&state, &body).await {
+) -> Result<HttpResponse, LateriteApiError> {
+    Ok(match email_invitations::accept_email_invitation(&state, &body).await {
         Ok(user_id) => HttpResponse::Created().json(json!({ "user_id": user_id })),
         Err(e) => match e.error.as_str() {
             "invalid-invitation" | "invalid-registration" => HttpResponse::BadRequest().json(e),
             "registration-conflict" => HttpResponse::Conflict().json(e),
             _ => e.error_response(),
         },
-    }
+    })
 }
 
 #[post("create")]
@@ -60,17 +60,14 @@ pub async fn create_email_invitation(
     state: Data<AppState>,
     req: HttpRequest,
     body: web::Json<email_invitations::CreateEmailInvitationData>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
     if let Err(e) = risk::ensure_invite_allowed(&state, user_id, 1).await {
-        return e.error_response();
+        return Ok(e.error_response());
     }
 
-    match email_invitations::create_email_invitation(&state, &body, user_id).await {
+    Ok(match email_invitations::create_email_invitation(&state, &body, user_id).await {
         Ok(invitation) => {
             RiskEvent {
                 event_type: RiskEventType::InviteSent,
@@ -93,7 +90,7 @@ pub async fn create_email_invitation(
             "role-not-applicable" => HttpResponse::UnprocessableEntity().json(e),
             _ => e.error_response(),
         },
-    }
+    })
 }
 
 #[derive(Deserialize)]
@@ -106,17 +103,14 @@ async fn resend(
     state: Data<AppState>,
     req: HttpRequest,
     path: web::Path<EmailInvitationParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
     if let Err(e) = risk::ensure_invite_allowed(&state, user_id, 1).await {
-        return e.error_response();
+        return Ok(e.error_response());
     }
 
-    match email_invitations::resend_email_invitation(&state, path.email_invitation_id, user_id)
+    Ok(match email_invitations::resend_email_invitation(&state, path.email_invitation_id, user_id)
         .await
     {
         Ok(invitation) => {
@@ -136,7 +130,7 @@ async fn resend(
             "invitation-not-found" => HttpResponse::NotFound().json(e),
             _ => e.error_response(),
         },
-    }
+    })
 }
 
 #[delete("{email_invitation_id}")]
@@ -144,13 +138,10 @@ async fn cancel(
     state: Data<AppState>,
     req: HttpRequest,
     path: web::Path<EmailInvitationParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match email_invitations::cancel_email_invitation(&state, path.email_invitation_id, user_id)
+    Ok(match email_invitations::cancel_email_invitation(&state, path.email_invitation_id, user_id)
         .await
     {
         Ok(()) => HttpResponse::NoContent().finish(),
@@ -158,5 +149,5 @@ async fn cancel(
             "invitation-not-found" => HttpResponse::NotFound().json(e),
             _ => e.error_response(),
         },
-    }
+    })
 }

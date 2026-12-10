@@ -6,28 +6,24 @@
 //! These bridge actix's `HttpRequest` to the framework-agnostic token
 //! validation in `laterite_core::database::token`.
 
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::HttpRequest;
 use uuid::Uuid;
 
 use laterite_core::database::token::validate_access_token;
 use laterite_core::utils::error::LateriteError;
 use laterite_core::AppState;
 
+use crate::error::LateriteApiError;
+
 /// Extracts the user ID from the request headers by validating the access token.
-pub fn get_user_id(app_data: &AppState, req: &HttpRequest) -> Result<Uuid, HttpResponse> {
-    let token = match get_auth_token_from_headers(req) {
-        Ok(t) => t,
-        Err(e) => return Err(HttpResponse::Unauthorized().json(e)),
-    };
+pub fn get_user_id(app_data: &AppState, req: &HttpRequest) -> Result<Uuid, LateriteApiError> {
+    let token = get_auth_token_from_headers(req).map_err(LateriteApiError::unauthorized)?;
 
     get_user_id_from_token(app_data, &token)
 }
 
-pub fn get_user_id_from_token(app_data: &AppState, token: &str) -> Result<Uuid, HttpResponse> {
-    match validate_access_token(app_data, token) {
-        Ok(user_id) => Ok(user_id),
-        Err(e) => Err(HttpResponse::Unauthorized().json(e)),
-    }
+pub fn get_user_id_from_token(app_data: &AppState, token: &str) -> Result<Uuid, LateriteApiError> {
+    validate_access_token(app_data, token).map_err(LateriteApiError::unauthorized)
 }
 
 /// Extracts the bearer token from the request's `Authorization` header.
@@ -102,6 +98,7 @@ mod tests {
     use actix_web::body::to_bytes;
     use actix_web::http::{header::HeaderValue, StatusCode};
     use actix_web::test::{self, TestRequest};
+    use actix_web::{HttpResponse, ResponseError};
     use laterite_core::{
         config::Config,
         database::token::create_access_token,
@@ -348,7 +345,8 @@ mod tests {
     #[tokio::test]
     async fn without_a_header_get_user_id_answers_401_with_the_reason() {
         let state = state(|_| {}).await;
-        let response = get_user_id(&state, &TestRequest::default().to_http_request()).unwrap_err();
+        let request = TestRequest::default().to_http_request();
+        let response = get_user_id(&state, &request).unwrap_err().error_response();
 
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
         assert_eq!(
@@ -366,7 +364,7 @@ mod tests {
         let request = TestRequest::default()
             .insert_header(("Authorization", "Bearer not.a.token"))
             .to_http_request();
-        let response = get_user_id(&state, &request).unwrap_err();
+        let response = get_user_id(&state, &request).unwrap_err().error_response();
 
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
         assert_eq!(

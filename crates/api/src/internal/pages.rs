@@ -70,10 +70,7 @@ pub async fn get_pages(
     req: HttpRequest,
     query: web::Query<PagesQuery>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return Ok(e),
-    };
+    let user_id = get_user_id(&state, &req)?;
 
     let allowed = match query.association_type.as_str() {
         "project" => match is_project_collaborator(&state, query.associated_id, user_id).await {
@@ -128,13 +125,10 @@ pub async fn create_page(
     state: Data<AppState>,
     req: HttpRequest,
     body: web::Json<CreatePageBody>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match pages::create_page(
+    Ok(match pages::create_page(
         &state,
         &body.association_type,
         &body.associated_id,
@@ -145,7 +139,7 @@ pub async fn create_page(
     {
         Ok(page_id) => HttpResponse::Ok().json(json!({"page_id": page_id})),
         Err(e) => e.error_response(),
-    }
+    })
 }
 
 #[put("update")]
@@ -154,25 +148,22 @@ pub async fn update_page(
     req: HttpRequest,
     body: web::Json<pages::UpdatePageData>,
     path: web::Path<PageParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match pages::update_page(&state, &path.page_id, &user_id, &body).await {
+    Ok(match pages::update_page(&state, &path.page_id, &user_id, &body).await {
         Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) => {
             if e.error == "row-not-found" {
-                return HttpResponse::NotFound().json(LateriteError {
+                return Ok(HttpResponse::NotFound().json(LateriteError {
                     message: format!("Page with ID '{}' does not exist", path.page_id),
                     error: "page-not-found".to_string(),
-                });
+                }));
             }
 
             e.error_response()
         }
-    }
+    })
 }
 
 #[patch("set-order")]
@@ -181,25 +172,22 @@ pub async fn set_page_order(
     req: HttpRequest,
     body: web::Json<pages::SetPageOrderData>,
     path: web::Path<PageParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match pages::set_page_order(&state, &path.page_id, &user_id, &body).await {
+    Ok(match pages::set_page_order(&state, &path.page_id, &user_id, &body).await {
         Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) => {
             if e.error == "row-not-found" {
-                return HttpResponse::NotFound().json(LateriteError {
+                return Ok(HttpResponse::NotFound().json(LateriteError {
                     message: format!("Page with ID '{}' does not exist", path.page_id),
                     error: "page-not-found".to_string(),
-                });
+                }));
             }
 
             e.error_response()
         }
-    }
+    })
 }
 
 #[delete("")]
@@ -207,23 +195,20 @@ pub async fn delete_page(
     state: Data<AppState>,
     req: HttpRequest,
     path: web::Path<PageParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match pages::delete_page(&state, &path.page_id, &user_id).await {
+    Ok(match pages::delete_page(&state, &path.page_id, &user_id).await {
         Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) => {
             if e.error == "row-not-found" {
-                return HttpResponse::NotFound().json(LateriteError {
+                return Ok(HttpResponse::NotFound().json(LateriteError {
                     message: format!("Page with ID '{}' does not exist", path.page_id),
                     error: "page-not-found".to_string(),
-                });
+                }));
             }
 
             e.error_response()
         }
-    }
+    })
 }

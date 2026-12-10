@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::{error::ErrorResponse, upload::store_upload, web_auth::get_user_id};
+use crate::{error::{ErrorResponse, LateriteApiError}, upload::store_upload, web_auth::get_user_id};
 use actix_multipart::Multipart;
 use actix_web::{
     get, put,
@@ -36,16 +36,16 @@ pub fn settings_router() -> Scope {
 }
 
 #[get("")]
-pub async fn get_settings(state: Data<AppState>, req: HttpRequest) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+pub async fn get_settings(
+    state: Data<AppState>,
+    req: HttpRequest,
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match settings::get_settings(&state, &user_id).await {
+    Ok(match settings::get_settings(&state, &user_id).await {
         Ok(settings) => HttpResponse::Ok().json(settings),
         Err(e) => e.error_response(),
-    }
+    })
 }
 
 #[put("update")]
@@ -53,27 +53,24 @@ pub async fn update_settings(
     state: Data<AppState>,
     req: HttpRequest,
     body: web::Json<Map<String, Value>>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match settings::update_settings(&state, &body, &user_id).await {
+    Ok(match settings::update_settings(&state, &body, &user_id).await {
         Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) => match e.error.as_str() {
             "unknown-setting" | "invalid-setting-value" => HttpResponse::BadRequest().json(e),
             _ => e.error_response(),
         },
-    }
+    })
 }
 
 #[get("organisation")]
-pub async fn get_organisation(state: Data<AppState>) -> HttpResponse {
-    match settings::get_organisation_settings(&state).await {
+pub async fn get_organisation(state: Data<AppState>) -> Result<HttpResponse, LateriteApiError> {
+    Ok(match settings::get_organisation_settings(&state).await {
         Ok(organisation) => HttpResponse::Ok().json(organisation),
         Err(e) => e.error_response(),
-    }
+    })
 }
 
 /// Multipart fields: `name` and `default_theme` (text), `logo`, `logo_dark` and
@@ -85,14 +82,11 @@ pub async fn update_organisation(
     state: Data<AppState>,
     req: HttpRequest,
     mut payload: Multipart,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
     if let Err(e) = ensure_permissions(user_id, &[], &["settings:update-organisation"], &state).await {
-        return e.error_response();
+        return Ok(e.error_response());
     }
 
     let mut data = UpdateOrganisationData {
@@ -109,10 +103,10 @@ pub async fn update_organisation(
         let mut field = match field {
             Ok(field) => field,
             Err(e) => {
-                return HttpResponse::BadRequest().json(LateriteError {
+                return Ok(HttpResponse::BadRequest().json(LateriteError {
                     message: format!("Invalid multipart payload: {e}"),
                     error: "invalid-multipart-payload".to_string(),
-                });
+                }));
             }
         };
 
@@ -131,16 +125,16 @@ pub async fn update_organisation(
             let buf = match field.bytes(MAX_TEXT_FIELD_SIZE).await {
                 Ok(Ok(buf)) => buf,
                 Ok(Err(e)) => {
-                    return HttpResponse::BadRequest().json(LateriteError {
+                    return Ok(HttpResponse::BadRequest().json(LateriteError {
                         message: format!("Invalid multipart payload: {e}"),
                         error: "invalid-multipart-payload".to_string(),
-                    })
+                    }))
                 }
                 Err(_) => {
-                    return HttpResponse::PayloadTooLarge().json(LateriteError {
+                    return Ok(HttpResponse::PayloadTooLarge().json(LateriteError {
                         message: format!("Text field '{field_name}' is too large"),
                         error: "field-too-large".to_string(),
-                    })
+                    }))
                 }
             };
 
@@ -153,10 +147,10 @@ pub async fn update_organisation(
                 "remove_auth_photo" => match Uuid::parse_str(&String::from_utf8_lossy(&buf)) {
                     Ok(file_id) => data.removed_auth_photos.push(file_id),
                     Err(_) => {
-                        return HttpResponse::BadRequest().json(LateriteError {
+                        return Ok(HttpResponse::BadRequest().json(LateriteError {
                             message: "Field 'remove_auth_photo' must be a file id".to_string(),
                             error: "invalid-file-id".to_string(),
-                        });
+                        }));
                     }
                 },
                 _ => {}
@@ -166,30 +160,30 @@ pub async fn update_organisation(
         };
 
         if !matches!(field_name.as_str(), "logo" | "logo_dark" | "favicon" | "auth_photo") {
-            return HttpResponse::BadRequest().json(LateriteError {
+            return Ok(HttpResponse::BadRequest().json(LateriteError {
                 message: format!(
                     "Unexpected file field '{field_name}'; expected 'logo', 'logo_dark', 'favicon' or 'auth_photo'"
                 ),
                 error: "unexpected-file-field".to_string(),
-            });
+            }));
         }
 
         let written_file = match store_upload(&mut field, &state.storage, MAX_ORGANISATION_IMAGE_SIZE).await {
             Ok(written_file) => written_file,
             Err(e) => {
-                return match e.error.as_str() {
+                return Ok(match e.error.as_str() {
                     "invalid-multipart-payload" => HttpResponse::BadRequest().json(e),
                     "file-too-large" => HttpResponse::PayloadTooLarge().json(e),
                     _ => HttpResponse::InternalServerError().json(e),
-                };
+                });
             }
         };
 
         let Some((width, height)) = written_file.image_dimensions else {
-            return HttpResponse::UnprocessableEntity().json(LateriteError {
+            return Ok(HttpResponse::UnprocessableEntity().json(LateriteError {
                 message: format!("The {field_name} must be an image"),
                 error: "invalid-image".to_string(),
-            });
+            }));
         };
 
         let file_id = match create_uploaded_image(
@@ -211,10 +205,10 @@ pub async fn update_organisation(
         {
             Ok(file_id) => file_id,
             Err(e) => {
-                return match e.error.as_str() {
+                return Ok(match e.error.as_str() {
                     "image-decode-error" => HttpResponse::UnprocessableEntity().json(e),
                     _ => HttpResponse::InternalServerError().json(e),
-                };
+                });
             }
         };
 
@@ -227,14 +221,14 @@ pub async fn update_organisation(
     }
 
     if let Err(e) = settings::update_organisation_settings(&state, &data, &user_id).await {
-        return match e.error.as_str() {
+        return Ok(match e.error.as_str() {
             "invalid-setting-value" => HttpResponse::BadRequest().json(e),
             _ => e.error_response(),
-        };
+        });
     }
 
-    match settings::get_organisation_settings(&state).await {
+    Ok(match settings::get_organisation_settings(&state).await {
         Ok(organisation) => HttpResponse::Ok().json(organisation),
         Err(e) => e.error_response(),
-    }
+    })
 }

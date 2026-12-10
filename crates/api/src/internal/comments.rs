@@ -61,10 +61,7 @@ pub async fn get_comments(
     req: HttpRequest,
     query: web::Query<CommentsQuery>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return Ok(e),
-    };
+    let user_id = get_user_id(&state, &req)?;
 
     if query.association_type == "task" {
         if let Err(e) = ensure_task_access(&state, Some(query.associated_id), user_id).await {
@@ -99,16 +96,13 @@ pub async fn create_comment(
     app_data: Data<AppState>,
     req: HttpRequest,
     body: web::Json<comments::CreateCommentData>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&app_data, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&app_data, &req)?;
 
-    match comments::create_comment(&app_data, &body, user_id).await {
+    Ok(match comments::create_comment(&app_data, &body, user_id).await {
         Ok(v) => HttpResponse::Ok().json(json!({"comment_id": v})),
         Err(e) => HttpResponse::InternalServerError().json(e),
-    }
+    })
 }
 
 #[put("update")]
@@ -117,20 +111,17 @@ pub async fn update_comment(
     req: HttpRequest,
     body: web::Json<comments::UpdateCommentData>,
     path: web::Path<CommentIdPath>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match comments::update_comment(&state, &path.comment_id, &user_id, &body).await {
+    Ok(match comments::update_comment(&state, &path.comment_id, &user_id, &body).await {
         Ok(_) => HttpResponse::NoContent().finish(),
         Err(e) => match e.error.as_str() {
             "comment-not-found" => HttpResponse::NotFound().json(e),
             "no-data-to-update" => HttpResponse::BadRequest().json(e),
             _ => HttpResponse::InternalServerError().json(e),
         },
-    }
+    })
 }
 
 #[patch("trash")]
@@ -138,13 +129,10 @@ pub async fn trash_comment(
     state: Data<AppState>,
     req: HttpRequest,
     path: web::Path<CommentIdPath>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match comments::trash_comment(
+    Ok(match comments::trash_comment(
         &state,
         &path.comment_id,
         &user_id,
@@ -157,7 +145,7 @@ pub async fn trash_comment(
             "comment-not-found" => HttpResponse::NotFound().json(e),
             _ => HttpResponse::InternalServerError().json(e),
         },
-    }
+    })
 }
 
 #[patch("restore")]
@@ -165,13 +153,10 @@ pub async fn restore_comment(
     state: Data<AppState>,
     req: HttpRequest,
     path: web::Path<CommentIdPath>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match comments::trash_comment(
+    Ok(match comments::trash_comment(
         &state,
         &path.comment_id,
         &user_id,
@@ -184,5 +169,5 @@ pub async fn restore_comment(
             "comment-not-found" => HttpResponse::NotFound().json(e),
             _ => HttpResponse::InternalServerError().json(e),
         },
-    }
+    })
 }

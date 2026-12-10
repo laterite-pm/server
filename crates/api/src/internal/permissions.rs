@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::web_auth::get_user_id;
+use crate::{error::LateriteApiError, web_auth::get_user_id};
 use actix_web::{
     get,
     web::{self, Data, Query},
@@ -51,11 +51,8 @@ pub async fn get_permissions(
     state: Data<AppState>,
     params: Query<GetPermissionsParams>,
     req: HttpRequest,
-) -> HttpResponse {
-    match get_user_id(&state, &req) {
-        Ok(_) => (),
-        Err(e) => return e,
-    }
+) -> Result<HttpResponse, LateriteApiError> {
+    get_user_id(&state, &req)?;
 
     let scoped: Vec<(&str, Vec<&str>)> = match params.scope {
         Some(GetPermissionsScope::Project) => project_scoped_permissions(),
@@ -65,7 +62,7 @@ pub async fn get_permissions(
             .collect(),
     };
 
-    match params.shape {
+    Ok(match params.shape {
         Some(GetPermissionsShape::Grouped) => {
             HttpResponse::Ok().json(GroupedPermissions(scoped))
         }
@@ -78,5 +75,5 @@ pub async fn get_permissions(
                 .collect();
             HttpResponse::Ok().json(flat)
         }
-    }
+    })
 }

@@ -61,11 +61,8 @@ pub async fn get_permissions(
     req: HttpRequest,
     path: web::Path<UserParams>,
     query: web::Query<AssociatedQuery>,
-) -> HttpResponse {
-    let acting_user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let acting_user_id = get_user_id(&state, &req)?;
 
     if let Err(e) = ensure_permissions(
         acting_user_id,
@@ -75,13 +72,13 @@ pub async fn get_permissions(
     )
     .await
     {
-        return HttpResponse::Forbidden().json(e);
+        return Ok(HttpResponse::Forbidden().json(e));
     }
 
-    match users::get_user_permissions(path.user_id, query.associated_id, &state).await {
+    Ok(match users::get_user_permissions(path.user_id, query.associated_id, &state).await {
         Ok(permissions) => HttpResponse::Ok().json(json!({ "data": permissions })),
         Err(e) => HttpResponse::InternalServerError().json(e),
-    }
+    })
 }
 
 pub fn users_router() -> Scope {
@@ -109,10 +106,7 @@ pub async fn query_users(
     req: HttpRequest,
     query: web::Query<UsersQuery>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return Ok(e),
-    };
+    let user_id = get_user_id(&state, &req)?;
 
     if let Err(e) = ensure_permissions(user_id, &[], &["users:read"], &state).await {
         return Ok(e.error_response());
@@ -183,25 +177,22 @@ pub async fn get_user_risk(
     state: Data<AppState>,
     req: HttpRequest,
     path: web::Path<UserParams>,
-) -> HttpResponse {
-    let acting_user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let acting_user_id = get_user_id(&state, &req)?;
 
     if let Err(e) = ensure_permissions(acting_user_id, &[], &["users:read-risk"], &state).await {
-        return e.error_response();
+        return Ok(e.error_response());
     }
 
     let score = match risk::score(&state, RiskSubject::User(path.user_id)).await {
         Ok(v) => v,
-        Err(e) => return e.error_response(),
+        Err(e) => return Ok(e.error_response()),
     };
 
-    match risk::get_recent_user_events(&state, path.user_id, 50).await {
+    Ok(match risk::get_recent_user_events(&state, path.user_id, 50).await {
         Ok(events) => HttpResponse::Ok().json(json!({ "score": score, "events": events })),
         Err(e) => e.error_response(),
-    }
+    })
 }
 
 #[post("block")]
@@ -209,18 +200,15 @@ pub async fn block_user(
     state: Data<AppState>,
     req: HttpRequest,
     path: web::Path<UserParams>,
-) -> HttpResponse {
-    let acting_user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let acting_user_id = get_user_id(&state, &req)?;
 
     let actor = match Actor::user(acting_user_id) {
         Ok(v) => v,
-        Err(e) => return e.error_response(),
+        Err(e) => return Ok(e.error_response()),
     };
 
-    match users::set_user_blocked(&state, path.user_id, actor, true).await {
+    Ok(match users::set_user_blocked(&state, path.user_id, actor, true).await {
         Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) => match e.error.as_str() {
             "user-not-found" => HttpResponse::NotFound().json(e),
@@ -228,7 +216,7 @@ pub async fn block_user(
             "user-already-blocked" => HttpResponse::Conflict().json(e),
             _ => e.error_response(),
         },
-    }
+    })
 }
 
 #[post("unblock")]
@@ -236,18 +224,15 @@ pub async fn unblock_user(
     state: Data<AppState>,
     req: HttpRequest,
     path: web::Path<UserParams>,
-) -> HttpResponse {
-    let acting_user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let acting_user_id = get_user_id(&state, &req)?;
 
     let actor = match Actor::user(acting_user_id) {
         Ok(v) => v,
-        Err(e) => return e.error_response(),
+        Err(e) => return Ok(e.error_response()),
     };
 
-    match users::set_user_blocked(&state, path.user_id, actor, false).await {
+    Ok(match users::set_user_blocked(&state, path.user_id, actor, false).await {
         Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) => match e.error.as_str() {
             "user-not-found" => HttpResponse::NotFound().json(e),
@@ -255,7 +240,7 @@ pub async fn unblock_user(
             "user-not-blocked" => HttpResponse::Conflict().json(e),
             _ => e.error_response(),
         },
-    }
+    })
 }
 
 #[post("approve")]
@@ -263,25 +248,22 @@ pub async fn approve_user(
     state: Data<AppState>,
     req: HttpRequest,
     path: web::Path<UserParams>,
-) -> HttpResponse {
-    let acting_user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let acting_user_id = get_user_id(&state, &req)?;
 
     let actor = match Actor::user(acting_user_id) {
         Ok(v) => v,
-        Err(e) => return e.error_response(),
+        Err(e) => return Ok(e.error_response()),
     };
 
-    match users::approve_user(&state, path.user_id, actor).await {
+    Ok(match users::approve_user(&state, path.user_id, actor).await {
         Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) => match e.error.as_str() {
             "user-not-found" => HttpResponse::NotFound().json(e),
             "user-not-pending" => HttpResponse::Conflict().json(e),
             _ => e.error_response(),
         },
-    }
+    })
 }
 
 #[post("grant")]
@@ -291,25 +273,25 @@ pub async fn grant_permissions(
     body: web::Json<Vec<users::UserPermission>>,
     path: web::Path<UserParams>,
     query: web::Query<AssociatedQuery>,
-) -> HttpResponse {
-    let actor = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let actor = get_user_id(&state, &req)?;
 
     let actor = match Actor::user(actor) {
         Ok(v) => v,
-        Err(e) => return e.error_response(),
+        Err(e) => return Ok(e.error_response()),
     };
 
-    match users::grant_permissions(&state, &path.user_id, &body, actor, query.associated_id).await {
+    let granted =
+        users::grant_permissions(&state, &path.user_id, &body, actor, query.associated_id).await;
+
+    Ok(match granted {
         Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) => match e.error.as_str() {
             "user-not-found" => HttpResponse::NotFound().json(e),
             "unknown-permission" => HttpResponse::BadRequest().json(e),
             _ => HttpResponse::InternalServerError().json(e),
         },
-    }
+    })
 }
 
 #[post("revoke")]
@@ -319,13 +301,10 @@ pub async fn revoke_permissions(
     body: web::Json<Vec<users::UserPermission>>,
     path: web::Path<UserParams>,
     query: web::Query<AssociatedQuery>,
-) -> HttpResponse {
-    let acting_user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let acting_user_id = get_user_id(&state, &req)?;
 
-    match users::revoke_permissions(
+    Ok(match users::revoke_permissions(
         &state,
         &path.user_id,
         &body,
@@ -340,7 +319,7 @@ pub async fn revoke_permissions(
             "unknown-permission" => HttpResponse::BadRequest().json(e),
             _ => HttpResponse::InternalServerError().json(e),
         },
-    }
+    })
 }
 
 #[derive(Deserialize)]
@@ -355,10 +334,7 @@ pub async fn query_user(
     query: web::Query<UserQuery>,
     path: web::Path<UserParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return Ok(e),
-    };
+    let user_id = get_user_id(&state, &req)?;
 
     if let Err(e) = ensure_permissions(user_id, &[], &["users:read"], &state).await {
         return Ok(HttpResponse::Forbidden().json(e));
@@ -393,9 +369,7 @@ pub async fn get_user_display(
     query: web::Query<UserQuery>,
     path: web::Path<UserParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    if let Err(e) = get_user_id(&state, &req) {
-        return Ok(e);
-    }
+    get_user_id(&state, &req)?;
 
     let columns = query.columns.checked(UserProfiles::COLUMNS)?;
 
@@ -433,13 +407,10 @@ pub async fn get_user_roles(
     req: HttpRequest,
     path: web::Path<UserParams>,
     query: web::Query<UserRolesQuery>,
-) -> HttpResponse {
-    let acting_user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let acting_user_id = get_user_id(&state, &req)?;
 
-    match users::get_user_roles(
+    Ok(match users::get_user_roles(
         &state,
         &path.user_id,
         &acting_user_id,
@@ -450,7 +421,7 @@ pub async fn get_user_roles(
     {
         Ok(roles) => HttpResponse::Ok().json(json!({ "data": roles })),
         Err(e) => e.error_response(),
-    }
+    })
 }
 
 #[put("")]
@@ -460,18 +431,15 @@ pub async fn set_user_roles(
     path: web::Path<UserParams>,
     body: web::Json<Vec<users::UserRole>>,
     query: web::Query<UserRolesQuery>,
-) -> HttpResponse {
-    let acting_user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let acting_user_id = get_user_id(&state, &req)?;
 
     let actor = match Actor::user(acting_user_id) {
         Ok(v) => v,
-        Err(e) => return e.error_response(),
+        Err(e) => return Ok(e.error_response()),
     };
 
-    match users::set_user_roles(
+    Ok(match users::set_user_roles(
         &state,
         &path.user_id,
         &body,
@@ -489,5 +457,5 @@ pub async fn set_user_roles(
             }
             _ => e.error_response(),
         },
-    }
+    })
 }

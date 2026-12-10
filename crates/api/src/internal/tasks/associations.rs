@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::{error::ErrorResponse, web_auth::get_user_id};
+use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::get_user_id};
 use actix_web::{
     get, post,
     web::{self, Data},
@@ -31,17 +31,14 @@ pub async fn get_task_project_associations(
     state: Data<AppState>,
     req: HttpRequest,
     path: web::Path<CreateTaskAssociationParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(user_id) => user_id,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
     if let Err(e) = tasks::ensure_task_access(&state, Some(path.task_id), user_id).await {
-        return e.error_response();
+        return Ok(e.error_response());
     }
 
-    match Select::new("task_associations", &state)
+    Ok(match Select::new("task_associations", &state)
         .columns(["task_association_associated_id"])
         .filter(col("task_association_task_id").eq(path.task_id))
         .filter(col("task_association_type").eq("project"))
@@ -50,7 +47,7 @@ pub async fn get_task_project_associations(
     {
         Ok(associations) => HttpResponse::Ok().json(associations),
         Err(e) => HttpResponse::InternalServerError().json(e),
-    }
+    })
 }
 
 #[derive(Deserialize)]
@@ -69,11 +66,8 @@ pub async fn create_task_association(
     req: HttpRequest,
     body: web::Json<CreateTaskAssociationBody>,
     path: web::Path<CreateTaskAssociationParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&app_data, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&app_data, &req)?;
 
     match tasks::link_task(
         &app_data,
@@ -88,14 +82,14 @@ pub async fn create_task_association(
     )
     .await
     {
-        Ok(()) => return HttpResponse::NoContent().finish(),
+        Ok(()) => return Ok(HttpResponse::NoContent().finish()),
         Err(e) => match e.error.as_str() {
-            "task-not-found" | "project-not-found" => return HttpResponse::NotFound().json(e),
-            "task-cycle" | "duplicate-association" => return HttpResponse::Conflict().json(e),
+            "task-not-found" | "project-not-found" => return Ok(HttpResponse::NotFound().json(e)),
+            "task-cycle" | "duplicate-association" => return Ok(HttpResponse::Conflict().json(e)),
             "invalid-order" | "invalid-association-type" => {
-                return HttpResponse::BadRequest().json(e)
+                return Ok(HttpResponse::BadRequest().json(e))
             }
-            _ => return e.error_response(),
+            _ => return Ok(e.error_response()),
         },
     };
 }

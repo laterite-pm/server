@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::{error::ErrorResponse, web_auth::get_user_id};
+use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::get_user_id};
 use actix_web::{
     get,
     web::{self, Data},
@@ -22,25 +22,22 @@ pub async fn export_project(
     state: Data<AppState>,
     req: HttpRequest,
     path: web::Path<ProjectParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
     let actor = match Actor::user(user_id) {
         Ok(v) => v,
-        Err(e) => return e.error_response(),
+        Err(e) => return Ok(e.error_response()),
     };
 
-    match export::export_project(&state, path.project_id, actor).await {
+    Ok(match export::export_project(&state, path.project_id, actor).await {
         Ok(d) => HttpResponse::Ok().json(d),
         Err(e) => {
             if e.error == "project-not-found" {
-                return HttpResponse::NotFound().json(e);
+                return Ok(HttpResponse::NotFound().json(e));
             }
 
             e.error_response()
         }
-    }
+    })
 }

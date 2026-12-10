@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::{error::ErrorResponse, web_auth::get_user_id};
+use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::get_user_id};
 use actix_web::{
     get,
     web::{self, Data},
@@ -47,14 +47,11 @@ pub async fn get_project_overview(
     state: Data<AppState>,
     req: HttpRequest,
     path: web::Path<ProjectParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
     if let Err(e) = ensure_project_access(&state, path.project_id, user_id).await {
-        return e.error_response();
+        return Ok(e.error_response());
     }
 
     let scope = StatsScope::Project(path.project_id);
@@ -91,7 +88,7 @@ pub async fn get_project_overview(
         laterite_stats::count_tasks_by_status(&state, scope),
     );
 
-    match result {
+    Ok(match result {
         Ok((mut open, mut overdue, mut completed, due, statuses)) => {
             HttpResponse::Ok().json(ProjectOverview {
                 open: TaskSeries {
@@ -111,5 +108,5 @@ pub async fn get_project_overview(
             })
         }
         Err(e) => HttpResponse::InternalServerError().json(e),
-    }
+    })
 }

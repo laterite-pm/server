@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::error::ErrorResponse;
+use crate::error::{ErrorResponse, LateriteApiError};
 use crate::web_auth::get_user_id;
 use actix_web::{
     get,
@@ -44,11 +44,8 @@ pub async fn get_tasks_by_status(
     req: HttpRequest,
     path: web::Path<GroupPath>,
     query: web::Query<GroupsQuery>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(id) => id,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
     let search = query.search_pattern();
     let mut groups = match path.association_type {
@@ -73,7 +70,7 @@ pub async fn get_tasks_by_status(
                 }
                 Err(e) => {
                     error!("{e}");
-                    return e.error_response();
+                    return Ok(e.error_response());
                 }
             }
         }
@@ -122,7 +119,7 @@ pub async fn get_tasks_by_status(
                 }
                 Err(e) => {
                     error!("{e}");
-                    return e.error_response();
+                    return Ok(e.error_response());
                 }
             }
         }
@@ -144,7 +141,7 @@ pub async fn get_tasks_by_status(
             Ok(t) => t,
             Err(e) => {
                 error!("{e}");
-                return e.error_response();
+                return Ok(e.error_response());
             }
         };
 
@@ -152,7 +149,7 @@ pub async fn get_tasks_by_status(
         group.tasks = Some(tasks);
     }
 
-    HttpResponse::Ok().json(groups)
+    Ok(HttpResponse::Ok().json(groups))
 }
 
 #[derive(Deserialize)]
@@ -170,15 +167,12 @@ pub async fn get_additional_status_tasks(
     req: HttpRequest,
     path: web::Path<StatusTasksPath>,
     query: web::Query<TasksQuery>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(id) => id,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
     let status_id = match parse_group_id(&path.status_id, "status") {
         Ok(id) => id,
-        Err(e) => return e,
+        Err(e) => return Ok(e),
     };
 
     let tasks = match query
@@ -196,16 +190,16 @@ pub async fn get_additional_status_tasks(
         Ok(t) => t,
         Err(e) => {
             error!("{e}");
-            return e.error_response();
+            return Ok(e.error_response());
         }
     };
 
-    HttpResponse::Ok().json(TaskStatusGroup {
+    Ok(HttpResponse::Ok().json(TaskStatusGroup {
         status_id,
         has_more_tasks: Some(tasks.len() as u32 >= query.limit()),
         tasks: Some(tasks),
         ..no_status_group()
-    })
+    }))
 }
 
 fn no_status_group() -> TaskStatusGroup {

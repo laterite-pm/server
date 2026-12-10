@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use crate::error::LateriteApiError;
 use actix_http::body::SizedStream;
 use actix_web::{
     get,
@@ -37,7 +38,7 @@ pub async fn serve_media_variant(
     state: Data<AppState>,
     path: web::Path<Uuid>,
     query: web::Query<VariantQuery>,
-) -> HttpResponse {
+) -> Result<HttpResponse, LateriteApiError> {
     let variant_id = path.into_inner();
 
     let invalid_token = || {
@@ -49,7 +50,7 @@ pub async fn serve_media_variant(
 
     let claims = match decode_token(&query.token, &state.auth_keys.decoding_key, true) {
         Ok(c) => c,
-        Err(_) => return invalid_token(),
+        Err(_) => return Ok(invalid_token()),
     };
 
     let variant = match Select::new("media_variants", &state)
@@ -61,26 +62,26 @@ pub async fn serve_media_variant(
         Ok(v) => v,
         Err(e) => {
             if e.error == "row-not-found" {
-                return HttpResponse::NotFound().json(LateriteError {
+                return Ok(HttpResponse::NotFound().json(LateriteError {
                     message: format!("Media variant '{variant_id}' does not exist"),
                     error: "variant-not-found".to_string(),
-                });
+                }));
             }
-            return HttpResponse::InternalServerError().json(e);
+            return Ok(HttpResponse::InternalServerError().json(e));
         }
     };
 
     if claims.sub != media_token_subject(variant.variant_media_id) {
-        return invalid_token();
+        return Ok(invalid_token());
     }
 
     let blob = match state.storage.open(&variant.variant_hash).await {
         Ok(b) => b,
         Err(e) => {
-            return HttpResponse::InternalServerError().json(LateriteError {
+            return Ok(HttpResponse::InternalServerError().json(LateriteError {
                 message: format!("Failed to read media variant: {e}"),
                 error: "variant-read-error".to_string(),
-            })
+            }))
         }
     };
 
@@ -100,5 +101,5 @@ pub async fn serve_media_variant(
         response.content_type(variant.variant_mime_type);
     }
 
-    response.body(SizedStream::new(blob.size, blob.stream))
+    Ok(response.body(SizedStream::new(blob.size, blob.stream)))
 }

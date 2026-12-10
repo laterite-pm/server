@@ -44,10 +44,7 @@ pub async fn query_task_assignee(
     path: web::Path<QueryTaskCollaboratorsParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
     // Maybe use later for user that only have permissions to see their own projects
-    let _user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return Ok(e),
-    };
+    let _user_id = get_user_id(&state, &req)?;
 
     let columns = body.columns.checked(UserProfiles::COLUMNS)?;
 
@@ -95,21 +92,18 @@ pub async fn create_task_assignee(
     req: HttpRequest,
     body: web::Json<SetTaskAssigneeBody>,
     path: web::Path<SetTaskAssigneeParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match tasks::set_task_assignee(&state, &path.task_id, &user_id, &body.user_id).await {
+    Ok(match tasks::set_task_assignee(&state, &path.task_id, &user_id, &body.user_id).await {
         Ok(_) => HttpResponse::NoContent().finish(),
         Err(e) => {
             if e.error == "task-not-found" {
-                return HttpResponse::NotFound().json(e);
+                return Ok(HttpResponse::NotFound().json(e));
             }
 
             println!("{}", e);
             e.error_response()
         }
-    }
+    })
 }

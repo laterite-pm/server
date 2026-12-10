@@ -9,7 +9,7 @@ use actix_web::{
 use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::{error::ErrorResponse, web_auth::get_user_id};
+use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::get_user_id};
 use laterite_core::{entities::notifications::mark_delivery_read, AppState};
 
 #[derive(Deserialize)]
@@ -22,15 +22,12 @@ pub async fn mark_notification_read(
     state: Data<AppState>,
     req: HttpRequest,
     path: web::Path<DeliveryParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match mark_delivery_read(&state, user_id, path.delivery_id).await {
+    Ok(match mark_delivery_read(&state, user_id, path.delivery_id).await {
         Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) if e.error == "notification-not-found" => HttpResponse::NotFound().json(e),
         Err(e) => e.error_response(),
-    }
+    })
 }

@@ -56,10 +56,7 @@ pub async fn get_notes(
     req: HttpRequest,
     params: web::Query<NotesParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return Ok(e),
-    };
+    let user_id = get_user_id(&state, &req)?;
 
     let resource_ids = match file_permission_resource_ids(
         &state,
@@ -116,25 +113,22 @@ pub async fn get_note(
     state: Data<AppState>,
     req: HttpRequest,
     path: web::Path<Uuid>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
     let file_id = path.into_inner();
 
     if let Err(e) = ensure_file_permission(&state, user_id, file_id, "read").await {
-        return match e.error.as_str() {
+        return Ok(match e.error.as_str() {
             "row-not-found" => HttpResponse::NotFound().json(LateriteError {
                 message: format!("Note with ID '{file_id}' does not exist"),
                 error: "note-not-found".to_string(),
             }),
             _ => e.error_response(),
-        };
+        });
     }
 
-    match Select::new("files", &state)
+    Ok(match Select::new("files", &state)
         .columns(["file_id", "file_name", "file_user_id", "file_created"])
         .join(Some(Join::inner("notes", "file_id", "note_id").columns([
             "note_content",
@@ -151,7 +145,7 @@ pub async fn get_note(
             error: "note-not-found".to_string(),
         }),
         Err(e) => HttpResponse::InternalServerError().json(e),
-    }
+    })
 }
 
 #[post("create")]
@@ -159,16 +153,13 @@ pub async fn create_note(
     state: Data<AppState>,
     req: HttpRequest,
     data: web::Json<CreateNoteData>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
-    match files::create_note(&state, &data, user_id).await {
+    Ok(match files::create_note(&state, &data, user_id).await {
         Ok(file_id) => HttpResponse::Ok().json(json!({"file_id": file_id})),
         Err(e) => e.error_response(),
-    }
+    })
 }
 
 #[put("{file_id}/update")]
@@ -177,15 +168,12 @@ pub async fn update_note(
     req: HttpRequest,
     path: web::Path<Uuid>,
     data: web::Json<UpdateNoteData>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
     let file_id = path.into_inner();
 
-    match files::update_note(&state, file_id, &data, user_id).await {
+    Ok(match files::update_note(&state, file_id, &data, user_id).await {
         Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) => match e.error.as_str() {
             "row-not-found" => HttpResponse::NotFound().json(LateriteError {
@@ -195,7 +183,7 @@ pub async fn update_note(
             "no-data-to-update" => HttpResponse::BadRequest().json(e),
             _ => e.error_response(),
         },
-    }
+    })
 }
 
 #[delete("{file_id}")]
@@ -203,20 +191,17 @@ pub async fn delete_note(
     state: Data<AppState>,
     req: HttpRequest,
     path: web::Path<Uuid>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
     let file_id = path.into_inner();
 
-    match files::delete_note(&state, file_id, user_id).await {
+    Ok(match files::delete_note(&state, file_id, user_id).await {
         Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) if e.error == "row-not-found" => HttpResponse::NotFound().json(LateriteError {
             message: format!("Note with ID '{file_id}' does not exist"),
             error: "note-not-found".to_string(),
         }),
         Err(e) => e.error_response(),
-    }
+    })
 }

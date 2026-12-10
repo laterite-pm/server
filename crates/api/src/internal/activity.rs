@@ -47,10 +47,7 @@ pub async fn query_activity(
     req: HttpRequest,
     query: web::Query<ActivityQuery>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return Ok(e),
-    };
+    let user_id = get_user_id(&state, &req)?;
 
     if query.entity == "task" {
         ensure_task_access(&state, Some(query.entity_id), user_id).await?;
@@ -86,24 +83,21 @@ pub async fn activity_feed(
     state: Data<AppState>,
     req: HttpRequest,
     params: web::Query<ActivityFeedParams>,
-) -> HttpResponse {
-    let user_id = match get_user_id(&state, &req) {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
 
     let limit = params.limit.unwrap_or(25);
     let offset = params.offset.unwrap_or(0);
 
     if !(1..=100).contains(&limit) || offset < 0 {
-        return HttpResponse::BadRequest().json(LateriteError {
+        return Ok(HttpResponse::BadRequest().json(LateriteError {
             message: format!("'limit' must be between 1 and 100 and 'offset' at least 0, got {limit} and {offset}"),
             error: "invalid-paging".to_string(),
-        });
+        }));
     }
 
-    match get_activity_feed(&state, &user_id, limit, offset).await {
+    Ok(match get_activity_feed(&state, &user_id, limit, offset).await {
         Ok(entries) => HttpResponse::Ok().json(entries),
         Err(e) => HttpResponse::InternalServerError().json(e),
-    }
+    })
 }
