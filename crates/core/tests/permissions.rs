@@ -12,17 +12,6 @@ use laterite_core::{
 use laterite_testing::{error_code, TestApp};
 use uuid::Uuid;
 
-async fn project(app: &TestApp) -> Uuid {
-    Insert::new("projects", &app.state)
-        .set("project_name", "Project")
-        .entity_column("project_id")
-        .returning("project_id")
-        .fetch_one::<(Uuid,)>()
-        .await
-        .expect("a project row")
-        .0
-}
-
 async fn task_in(app: &TestApp, project_id: Uuid) -> Uuid {
     let task_id = Insert::new("tasks", &app.state)
         .set("task_name", "Task")
@@ -134,7 +123,7 @@ async fn a_user_without_a_grant_is_refused() {
 #[tokio::test]
 async fn a_permission_counts_held_directly_or_through_a_role() {
     let app = TestApp::new().await;
-    let project_id = project(&app).await;
+    let project_id = app.project().await;
     let direct = app.user().await;
     let through_role = app.user().await;
     let writer = role(&app, "Writer", None, &["tasks:update"]).await;
@@ -170,8 +159,8 @@ async fn one_of_the_required_permissions_is_enough() {
 #[tokio::test]
 async fn a_grant_counts_on_its_resource_and_everywhere_when_global() {
     let app = TestApp::new().await;
-    let project_id = project(&app).await;
-    let other_project_id = project(&app).await;
+    let project_id = app.project().await;
+    let other_project_id = app.project().await;
     let in_project = app.user().await;
     let everywhere = app.user().await;
 
@@ -189,7 +178,7 @@ async fn a_grant_counts_on_its_resource_and_everywhere_when_global() {
 #[tokio::test]
 async fn a_project_role_stops_counting_once_the_user_is_no_longer_a_collaborator() {
     let app = TestApp::new().await;
-    let project_id = project(&app).await;
+    let project_id = app.project().await;
     let user_id = app.user().await;
     let writer = role(&app, "Writer", None, &["tasks:update"]).await;
 
@@ -212,8 +201,8 @@ async fn a_project_role_stops_counting_once_the_user_is_no_longer_a_collaborator
 #[tokio::test]
 async fn a_role_bound_to_an_association_only_counts_for_that_association() {
     let app = TestApp::new().await;
-    let project_id = project(&app).await;
-    let other_project_id = project(&app).await;
+    let project_id = app.project().await;
+    let other_project_id = app.project().await;
     let user_id = app.user().await;
     let writer = role(&app, "Writer", Some(project_id), &["tasks:update"]).await;
 
@@ -232,7 +221,7 @@ async fn a_role_bound_to_an_association_only_counts_for_that_association() {
 async fn a_global_grant_absorbs_the_scoped_one() {
     let app = TestApp::new().await;
     let user_id = app.user().await;
-    let project_id = project(&app).await;
+    let project_id = app.project().await;
     let task_id = task_in(&app, project_id).await;
 
     grant(&app, user_id, "tasks:read", None).await;
@@ -255,8 +244,8 @@ async fn a_global_grant_absorbs_the_scoped_one() {
 #[tokio::test]
 async fn task_permissions_are_inherited_through_the_project() {
     let app = TestApp::new().await;
-    let project_id = project(&app).await;
-    let other_project_id = project(&app).await;
+    let project_id = app.project().await;
+    let other_project_id = app.project().await;
     let task_id = task_in(&app, project_id).await;
     let other_task_id = task_in(&app, other_project_id).await;
     let user_id = app.user().await;
@@ -277,7 +266,7 @@ async fn task_permissions_are_inherited_through_the_project() {
 #[tokio::test]
 async fn a_task_takes_a_permission_granted_on_itself_or_on_a_user_it_is_associated_with() {
     let app = TestApp::new().await;
-    let project_id = project(&app).await;
+    let project_id = app.project().await;
     let task_id = task_in(&app, project_id).await;
     let assignee = app.user().await;
     let on_task = app.user().await;

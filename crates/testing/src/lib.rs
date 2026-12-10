@@ -158,6 +158,19 @@ impl TestApp {
 
         user_id
     }
+
+    /// A project with nothing else on it. Returns its id.
+    pub async fn project(&self) -> Uuid {
+        let (project_id,) = Insert::new("projects", &self.state)
+            .set("project_name", "Project")
+            .entity_column("project_id")
+            .returning("project_id")
+            .fetch_one::<(Uuid,)>()
+            .await
+            .expect("a project row");
+
+        project_id
+    }
 }
 
 impl Drop for TestApp {
