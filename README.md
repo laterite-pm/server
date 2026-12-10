@@ -1,5 +1,10 @@
 # Laterite server
 
+[![Latest release](https://img.shields.io/github/v/release/laterite-pm/server)](https://github.com/laterite-pm/server/releases/latest)
+[![Tests](https://github.com/laterite-pm/server/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/laterite-pm/server/actions/workflows/test.yml)
+[![Licence: AGPL-3.0](https://img.shields.io/github/license/laterite-pm/server)](LICENSE)
+[![Docker image](https://img.shields.io/badge/ghcr.io-laterite--pm%2Fserver-blue?logo=docker&logoColor=white)](https://github.com/laterite-pm/server/pkgs/container/server)
+
 Server for [Laterite](https://laterite.app), the open-source, self-hostable
 project management platform.
 

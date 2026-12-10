@@ -18,7 +18,7 @@ use syn::{parse_macro_input, ItemStruct};
 /// Apply the `#[optional_fields]` attribute to a struct. The macro will
 /// automatically add the above attributes to all `Option<T>` fields.
 ///
-/// ```rust
+/// ```rust,ignore
 /// use your_crate::optional_fields;
 ///
 /// #[optional_fields]
@@ -31,7 +31,7 @@ use syn::{parse_macro_input, ItemStruct};
 ///
 /// Transformed into:
 ///
-/// ```rust
+/// ```rust,ignore
 /// struct MyStruct {
 ///     id: i32,
 ///     #[serde(skip_serializing_if = "Option::is_none")]
