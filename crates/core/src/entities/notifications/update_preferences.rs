@@ -4,7 +4,11 @@
 use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::{utils::LateriteError, AppState};
+use crate::{
+    database::query::{col, Delete},
+    utils::LateriteError,
+    AppState,
+};
 
 use super::{NotificationChannel, NotificationType};
 
@@ -123,6 +127,25 @@ pub async fn update_user_notification_preferences(
                             error: "invalid-notification-preference".to_owned(),
                         });
                     }
+                }
+
+                if let (Some(scope), None) = (scope, notification_type) {
+                    // A preference for every type replaces the single-type ones at
+                    // its level
+                    let resource = col("notification_preference_scope_associated_id");
+
+                    let mut delete = Delete::new("notification_preferences", state)
+                        .filter(col("notification_preference_user_id").eq(*user_id))
+                        .filter(col("notification_preference_scope").eq(scope.to_string()))
+                        .filter(col("notification_preference_channel").eq(update.channel.as_str()))
+                        .filter(col("notification_preference_type").is_not_null());
+
+                    delete = match update.associated_id {
+                        Some(associated_id) => delete.filter(resource.eq(associated_id)),
+                        None => delete.filter(resource.is_null()),
+                    };
+
+                    delete.execute_with(&mut *tx).await?;
                 }
 
                 let mut columns = vec![

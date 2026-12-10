@@ -169,3 +169,107 @@ pub async fn get_user_notification_channels(
 
     Ok(channels)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TASK: Uuid = Uuid::from_u128(1);
+    const FIRST_PROJECT: Uuid = Uuid::from_u128(2);
+    const SECOND_PROJECT: Uuid = Uuid::from_u128(3);
+
+    /// A `notification_type` of `None` covers every type.
+    fn preference(
+        scope: Option<&str>,
+        associated_id: Option<Uuid>,
+        notification_type: Option<&str>,
+        enabled: bool,
+    ) -> NotificationPreference {
+        NotificationPreference {
+            notification_preference_type: notification_type.map(str::to_string),
+            notification_preference_scope: scope.map(str::to_string),
+            notification_preference_scope_associated_id: associated_id,
+            notification_preference_channel: "inapp".to_string(),
+            notification_preference_enabled: enabled,
+        }
+    }
+
+    fn global(enabled: bool) -> NotificationPreference {
+        preference(None, None, None, enabled)
+    }
+
+    fn tasks_in(project_id: Uuid, enabled: bool) -> NotificationPreference {
+        preference(Some("task"), Some(project_id), None, enabled)
+    }
+
+    fn this_task(enabled: bool) -> NotificationPreference {
+        preference(Some("task"), Some(TASK), None, enabled)
+    }
+
+    fn comments_about(id: Uuid, enabled: bool) -> NotificationPreference {
+        preference(Some("task"), Some(id), Some("comment"), enabled)
+    }
+
+    fn in_app(preferences: &[NotificationPreference]) -> Option<bool> {
+        channel_preference(preferences, "inapp", Some(TASK))
+    }
+
+    #[test]
+    fn a_task_overrides_its_project() {
+        assert_eq!(
+            in_app(&[tasks_in(FIRST_PROJECT, false), this_task(true)]),
+            Some(true)
+        );
+        assert_eq!(
+            in_app(&[tasks_in(FIRST_PROJECT, true), this_task(false)]),
+            Some(false)
+        );
+    }
+
+    #[test]
+    fn a_project_overrides_the_global_setting() {
+        assert_eq!(
+            in_app(&[global(false), tasks_in(FIRST_PROJECT, true)]),
+            Some(true)
+        );
+        assert_eq!(
+            in_app(&[global(true), tasks_in(FIRST_PROJECT, false)]),
+            Some(false)
+        );
+    }
+
+    #[test]
+    fn a_type_specific_preference_overrides_an_all_types_one_at_the_same_level() {
+        assert_eq!(in_app(&[this_task(false), comments_about(TASK, true)]), Some(true));
+        assert_eq!(
+            in_app(&[tasks_in(FIRST_PROJECT, false), comments_about(FIRST_PROJECT, true)]),
+            Some(true)
+        );
+
+        // A more specific resource wins before a more specific type.
+        assert_eq!(
+            in_app(&[comments_about(FIRST_PROJECT, true), this_task(false)]),
+            Some(false)
+        );
+    }
+
+    #[test]
+    fn removing_an_override_restores_inheritance() {
+        // Narrowest last: each shorter slice drops one more override.
+        let preferences = [global(false), tasks_in(FIRST_PROJECT, true), this_task(false)];
+
+        assert_eq!(in_app(&preferences), Some(false));
+        assert_eq!(in_app(&preferences[..2]), Some(true));
+        assert_eq!(in_app(&preferences[..1]), Some(false));
+        assert_eq!(in_app(&preferences[..0]), None);
+    }
+
+    #[test]
+    fn conflicting_projects_disable_whatever_the_row_order() {
+        let on = || tasks_in(FIRST_PROJECT, true);
+        let off = || tasks_in(SECOND_PROJECT, false);
+
+        assert_eq!(in_app(&[on(), off()]), Some(false));
+        assert_eq!(in_app(&[off(), on()]), Some(false));
+    }
+}
