@@ -277,7 +277,7 @@ pub async fn authenticate(
         });
     };
 
-    if verify_password(password.to_string(), db_password).await? {
+    if verify_password(password.to_string(), db_password, user_id).await? {
         if user_status == "blocked" {
             return Err(LateriteError {
                 message: "This account has been blocked.".to_string(),
