@@ -4,6 +4,7 @@
 use crate::utils::error::LateriteError;
 
 use super::filter::Filter;
+use super::name;
 use super::select::Order;
 
 /// Represents a table join in a SQL query.
@@ -25,7 +26,7 @@ use super::select::Order;
 /// let join = Join::left("profiles", "user_id", "id")
 ///     .filter(col("is_public").eq(true));
 /// ```
-#[derive(Debug, serde::Deserialize, Clone)]
+#[derive(Debug, Clone)]
 pub struct Join {
     pub(crate) table: String,
     pub(crate) alias: Option<String>,
@@ -376,6 +377,8 @@ impl Join {
         prefix: &str,
         param_index: &mut i32,
     ) -> Result<(String, String), LateriteError> {
+        self.ensure_names()?;
+
         let (join_table, _, from_table, to_table) = self.resolve_tables(base_table, prefix);
 
         let mut condition = format!(
@@ -389,6 +392,22 @@ impl Join {
         }
 
         Ok((join_table, condition))
+    }
+
+    /// Covers the columns too: every query that selects them also builds the join.
+    fn ensure_names(&self) -> Result<(), LateriteError> {
+        name::ensure_name(&self.table)?;
+        name::ensure_name(&self.from_column)?;
+        name::ensure_name(&self.to_column)?;
+        name::ensure_names(
+            self.alias
+                .iter()
+                .chain(&self.from_table)
+                .chain(&self.to_table)
+                .chain(&self.order_by_col)
+                .chain(&self.collation)
+                .chain(self.columns.iter().flatten()),
+        )
     }
 
     fn resolve_tables(&self, base_table: &str, prefix: &str) -> (String, String, String, String) {
@@ -449,6 +468,8 @@ impl Join {
         prefix: &str,
         param_index: &mut i32,
     ) -> Result<String, LateriteError> {
+        self.ensure_names()?;
+
         let (join_table, joined_table_ref, from_table, to_table) =
             self.resolve_tables(base_table, prefix);
 

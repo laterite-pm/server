@@ -3,4 +3,4 @@
 
 mod create;
 
-pub use create::{create_task_association, CreateTaskAssociationData};
+pub use create::{create_task_association, link_task, CreateTaskAssociationData};

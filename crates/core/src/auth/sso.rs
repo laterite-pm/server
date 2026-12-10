@@ -264,7 +264,7 @@ pub async fn authenticate_sso(
             // Stored addresses keep the case they were registered with, the identity's is lowercased
             let user = Select::new("users", state)
                 .columns(["user_id", "email", "user_status"])
-                .filter(col("LOWER(email)").eq(identity.email.clone()))
+                .filter(col("email").lower().eq(identity.email.clone()))
                 .limit(1)
                 .fetch_all::<(Uuid, String, String)>()
                 .await?

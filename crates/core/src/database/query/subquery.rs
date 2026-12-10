@@ -5,6 +5,7 @@ use crate::utils::error::LateriteError;
 
 use super::filter::Filter;
 use super::join::Join;
+use super::name;
 
 #[derive(Debug, Clone)]
 enum Aggregate {
@@ -167,6 +168,18 @@ impl Subquery {
         prefix: &str,
         param_index: &mut i32,
     ) -> Result<String, LateriteError> {
+        name::ensure_name(&self.table)?;
+        name::ensure_name(&self.from_column)?;
+        name::ensure_name(&self.to_column)?;
+        name::ensure_names(
+            self.alias
+                .iter()
+                .chain(&self.from_table)
+                .chain(&self.order_by_col)
+                .chain(&self.collation)
+                .chain(&self.columns),
+        )?;
+
         let table = prefixed(prefix, &self.table);
         let table_ref = match &self.alias {
             Some(alias) => prefixed(prefix, alias),

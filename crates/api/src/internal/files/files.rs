@@ -12,6 +12,7 @@ use serde::Deserialize;
 use sqlx::FromRow;
 use uuid::Uuid;
 
+use laterite_core::database::tables::{Files, Table};
 use laterite_core::{
     actor::Actor,
     database::{
@@ -25,11 +26,12 @@ use laterite_core::{
         users::has_permissions,
     },
     storage::{create_authenticated_image_urls, create_authenticated_upload_url},
+    request::params::Columns,
     utils::error::LateriteError,
     AppState,
 };
 
-use crate::error::ErrorResponse;
+use crate::error::{ErrorResponse, LateriteApiError};
 use crate::web_auth::get_user_id;
 
 #[derive(FromRow)]
@@ -217,7 +219,8 @@ struct FilesParams {
     associated_id: Option<Uuid>,
     parent_id: Option<Uuid>,
     order: Option<Order>,
-    order_by: Option<String>,
+    #[serde(default)]
+    order_by: Columns,
     search: Option<String>,
     limit: Option<u32>,
     offset: Option<u32>,
@@ -228,14 +231,16 @@ pub async fn get_files(
     state: Data<AppState>,
     req: HttpRequest,
     params: web::Query<FilesParams>,
-) -> HttpResponse {
+) -> Result<HttpResponse, LateriteApiError> {
     let user_id = match get_user_id(&state, &req) {
         Ok(v) => v,
-        Err(e) => return e,
+        Err(e) => return Ok(e),
     };
 
+    let order_by = params.order_by.checked(Files::COLUMNS)?;
+
     let mut query = select_files(&state)
-        .order_by(params.order_by.clone())
+        .order_by(order_by)
         .order(params.order)
         .limit(params.limit)
         .offset(params.offset);
@@ -277,13 +282,13 @@ pub async fn get_files(
         // its projects count too (for a project the helper just returns the id).
         let resource_ids = match get_task_permission_associated_ids(&state, associated_id).await {
             Ok(ids) => ids,
-            Err(e) => return HttpResponse::InternalServerError().json(e),
+            Err(e) => return Ok(HttpResponse::InternalServerError().json(e)),
         };
 
         let can_read_all =
             match has_permissions(user_id, &resource_ids, &["files:read"], &state).await {
                 Ok(v) => v,
-                Err(e) => return HttpResponse::InternalServerError().json(e),
+                Err(e) => return Ok(HttpResponse::InternalServerError().json(e)),
             };
 
         if !can_read_all {
@@ -300,14 +305,14 @@ pub async fn get_files(
 
     let mut rows = match query.fetch_all::<JsonRow>().await {
         Ok(rows) => rows,
-        Err(e) => return HttpResponse::InternalServerError().json(e),
+        Err(e) => return Ok(HttpResponse::InternalServerError().json(e)),
     };
 
     if let Err(e) = attach_urls(&state, &mut rows).await {
-        return HttpResponse::InternalServerError().json(e);
+        return Ok(HttpResponse::InternalServerError().json(e));
     }
 
-    HttpResponse::Ok().json(rows)
+    Ok(HttpResponse::Ok().json(rows))
 }
 
 #[derive(Deserialize)]

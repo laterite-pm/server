@@ -6,6 +6,7 @@ use actix_web::{
     web::{self, Data},
     HttpRequest, HttpResponse, Scope,
 };
+use laterite_core::database::tables::{Files, Table};
 use laterite_core::{
     database::{
         query::{col, Join, Order, Select},
@@ -18,6 +19,7 @@ use laterite_core::{
         },
         users::has_permissions,
     },
+    request::params::Columns,
     utils::error::LateriteError,
     AppState,
 };
@@ -25,7 +27,7 @@ use serde::Deserialize;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::{error::ErrorResponse, web_auth::get_user_id};
+use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::get_user_id};
 
 pub fn notes_router() -> Scope {
     web::scope("notes")
@@ -42,7 +44,8 @@ struct NotesParams {
     association_type: NoteAssociationType,
     search: Option<String>,
     order: Option<Order>,
-    order_by: Option<String>,
+    #[serde(default)]
+    order_by: Columns,
     limit: Option<u32>,
     offset: Option<u32>,
 }
@@ -52,10 +55,10 @@ pub async fn get_notes(
     state: Data<AppState>,
     req: HttpRequest,
     params: web::Query<NotesParams>,
-) -> HttpResponse {
+) -> Result<HttpResponse, LateriteApiError> {
     let user_id = match get_user_id(&state, &req) {
         Ok(v) => v,
-        Err(e) => return e,
+        Err(e) => return Ok(e),
     };
 
     let resource_ids = match file_permission_resource_ids(
@@ -66,15 +69,17 @@ pub async fn get_notes(
     .await
     {
         Ok(ids) => ids,
-        Err(e) => return HttpResponse::InternalServerError().json(e),
+        Err(e) => return Ok(HttpResponse::InternalServerError().json(e)),
     };
 
     // Without the read permission a user only sees the notes they created themselves.
     let can_read_all = match has_permissions(user_id, &resource_ids, &["files:read"], &state).await
     {
         Ok(v) => v,
-        Err(e) => return HttpResponse::InternalServerError().json(e),
+        Err(e) => return Ok(HttpResponse::InternalServerError().json(e)),
     };
+
+    let order_by = params.order_by.checked(Files::COLUMNS)?;
 
     let mut query = Select::new("files", &state)
         .columns(["file_id", "file_name", "file_user_id", "file_created"])
@@ -87,7 +92,7 @@ pub async fn get_notes(
                 .filter(col("file_association_associated_id").eq(params.associated_id))
                 .filter(col("file_association_type").eq(params.association_type.as_str())),
         ))
-        .order_by(params.order_by.clone())
+        .order_by(order_by)
         .order(params.order)
         .limit(params.limit)
         .offset(params.offset);
@@ -100,10 +105,10 @@ pub async fn get_notes(
         query = query.filter(col("file_name").ilike(format!("%{search}%")));
     }
 
-    match query.fetch_all::<JsonRow>().await {
+    Ok(match query.fetch_all::<JsonRow>().await {
         Ok(rows) => HttpResponse::Ok().json(rows),
         Err(e) => HttpResponse::InternalServerError().json(e),
-    }
+    })
 }
 
 #[get("{file_id}")]

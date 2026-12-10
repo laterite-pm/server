@@ -15,7 +15,7 @@ use crate::{
         entities::notifications::{Notification, NotificationPayloadColor, NotificationType},
         entities::tasks::sections::{create_task_section, CreateTaskSectionData},
         entities::tasks::{self, TaskSection},
-        entities::users::user_exists,
+        entities::users::{ensure_permissions, user_exists},
     },
     utils::{error::LateriteError, order::generate_key_between},
     AppState,
@@ -32,6 +32,11 @@ pub async fn set_task_assignee(
     user_id: &Uuid,
     assignee_id: &Uuid,
 ) -> Result<(), LateriteError> {
+    tasks::task_exists(state, *task_id).await?;
+
+    let resource_ids = tasks::get_task_permission_associated_ids(state, *task_id).await?;
+    ensure_permissions(*user_id, &resource_ids, &["tasks:update"], state).await?;
+
     user_exists(state, assignee_id).await?;
 
     let old_assignee = Select::new("task_associations", state)

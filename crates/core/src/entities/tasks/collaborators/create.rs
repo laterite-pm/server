@@ -9,7 +9,8 @@ use crate::{
     database::query::Insert,
     entities::activity::{ActivityLogEntity, CreateActivityLogData},
     entities::notifications::{Notification, NotificationPayloadColor, NotificationType},
-    entities::users::user_exists,
+    entities::tasks::{get_task_permission_associated_ids, task_exists},
+    entities::users::{ensure_permissions, user_exists},
     utils::error::{Get, LateriteError},
     AppState,
 };
@@ -21,6 +22,7 @@ pub struct TaskCollaborators {
     activity_log: bool,
     notify: bool,
     comment_id: Option<Uuid>,
+    ensure_permission: bool,
 }
 
 impl TaskCollaborators {
@@ -32,7 +34,15 @@ impl TaskCollaborators {
             activity_log: false,
             notify: true,
             comment_id: None,
+            ensure_permission: false,
         }
+    }
+
+    /// Makes `create` refuse a user without `tasks:update` on the task. A
+    /// collaborator can read the task, so a request to add one needs this.
+    pub fn ensure_permission(mut self) -> Self {
+        self.ensure_permission = true;
+        self
     }
 
     pub fn activity_log(mut self) -> Self {
@@ -52,6 +62,13 @@ impl TaskCollaborators {
     }
 
     pub async fn create(self, state: &AppState) -> Result<(), LateriteError> {
+        if self.ensure_permission {
+            task_exists(state, self.task_id).await?;
+
+            let resource_ids = get_task_permission_associated_ids(state, self.task_id).await?;
+            ensure_permissions(self.user_id, &resource_ids, &["tasks:update"], state).await?;
+        }
+
         for user_id in &self.user_ids {
             user_exists(state, user_id).await?;
         }

@@ -89,7 +89,8 @@ pub async fn get_themes(state: &AppState) -> Result<Themes, LateriteError> {
     }
 
     let custom_themes = Select::new("themes", state)
-        .columns(["theme_id::text", "theme_name", "theme_definition"])
+        .columns(["theme_name", "theme_definition"])
+        .expression("theme_id::text", "theme_id")
         .fetch_all::<CustomTheme>()
         .await?
         .into_iter()
@@ -109,7 +110,7 @@ pub async fn get_themes(state: &AppState) -> Result<Themes, LateriteError> {
 
 pub async fn get_theme(state: &AppState, theme_id: &String) -> Result<Value, LateriteError> {
     // Core themes to not have UUID id's, its just a string
-    if Uuid::from_str(&theme_id).is_err() {
+    let Ok(custom_theme_id) = Uuid::from_str(theme_id) else {
         let theme_definition = CORE_THEMES
             .iter()
             .find(|(id, _)| *id == theme_id)
@@ -122,11 +123,12 @@ pub async fn get_theme(state: &AppState, theme_id: &String) -> Result<Value, Lat
         let theme_json = serde_json::Value::from_str(theme_definition)?;
 
         return Ok(generate_css(theme_id, theme_json)?);
-    }
+    };
 
     let custom_theme = match Select::new("themes", state)
-        .columns(["theme_id::text", "theme_definition"])
-        .filter(col("theme_id::text").eq(theme_id.clone()))
+        .columns(["theme_definition"])
+        .expression("theme_id::text", "theme_id")
+        .filter(col("theme_id").eq(custom_theme_id))
         .fetch_one::<ThemeDefinition>()
         .await
     {

@@ -95,6 +95,17 @@ pub async fn set_user_roles(
         });
     }
 
+    // The permission was only checked within `associated_id`
+    if let Some(associated_id) = associated_id {
+        if roles.iter().any(|role| role.role_associated_id != Some(associated_id)) {
+            return Err(LateriteError {
+                message: "Only roles within the association in `associated_id` can be set"
+                    .to_string(),
+                error: "role-not-applicable".to_string(),
+            });
+        }
+    }
+
     for role in roles {
         let (role_scope,) = Select::new("roles", state)
             .columns(["role_associated_id"])

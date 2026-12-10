@@ -7,6 +7,7 @@ use crate::AppState;
 
 use super::filter::{Filter, FilterGroup};
 use super::join::Join;
+use super::name;
 use super::value::BoxedValue;
 
 /// A type-safe builder for creating PostgreSQL UPDATE queries.
@@ -231,6 +232,9 @@ impl<'a> Update<'a> {
     ///
     /// This is an internal method used by `execute`.
     fn build_query(&self) -> Result<QueryBuilder, LateriteError> {
+        name::ensure_name(self.table)?;
+        name::ensure_names(self.sets.iter().map(|set| &set.column))?;
+
         if self.filters.is_empty() {
             return Err(LateriteError {
                 message: "To prevent accidental dataloss, every update query is required to have at least one filter.".to_string(),

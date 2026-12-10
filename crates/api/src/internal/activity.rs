@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::{error::ErrorResponse, web_auth::get_user_id};
+use crate::{error::LateriteApiError, web_auth::get_user_id};
 use actix_web::{
     get,
     web::{self, Data},
@@ -10,13 +10,14 @@ use actix_web::{
 use serde::Deserialize;
 use uuid::Uuid;
 
+use laterite_core::database::tables::{ActivityLog, Table};
 use laterite_core::{
     entities::activity::get_activity_feed,
     database::{
         query::{col, Order, Select},
         query_v1::JsonRow,
     },
-    request::params::CommaSeparated,
+    request::params::Columns,
     entities::tasks::ensure_task_access,
     utils::error::LateriteError,
     AppState,
@@ -32,10 +33,11 @@ pub fn activity_router() -> Scope {
 struct ActivityQuery {
     entity: String,
     entity_id: Uuid,
-    columns: CommaSeparated,
+    columns: Columns,
     limit: Option<u32>,
     offset: Option<u32>,
-    order_by: Option<CommaSeparated>,
+    #[serde(default)]
+    order_by: Columns,
     order: Option<Order>,
 }
 
@@ -44,32 +46,31 @@ pub async fn query_activity(
     state: Data<AppState>,
     req: HttpRequest,
     query: web::Query<ActivityQuery>,
-) -> HttpResponse {
+) -> Result<HttpResponse, LateriteApiError> {
     let user_id = match get_user_id(&state, &req) {
         Ok(v) => v,
-        Err(e) => return e,
+        Err(e) => return Ok(e),
     };
 
     if query.entity == "task" {
-        if let Err(e) = ensure_task_access(&state, Some(query.entity_id), user_id).await {
-            return e.error_response();
-        }
+        ensure_task_access(&state, Some(query.entity_id), user_id).await?;
     }
 
-    match Select::new("activity_log", &state)
-        .columns(query.columns.to_vec())
+    let columns = query.columns.checked(ActivityLog::COLUMNS)?;
+    let order_by = query.order_by.checked(ActivityLog::COLUMNS)?;
+
+    let activity = Select::new("activity_log", &state)
+        .columns(columns)
         .filter(col("log_entity").eq(query.entity.clone()))
         .filter(col("log_entity_id").eq(query.entity_id))
         .limit(query.limit)
         .offset(query.offset)
         .order(query.order)
-        .order_by(query.order_by.clone())
+        .order_by(order_by)
         .fetch_all::<JsonRow>()
-        .await
-    {
-        Ok(d) => HttpResponse::Ok().json(d),
-        Err(e) => HttpResponse::InternalServerError().json(e),
-    }
+        .await?;
+
+    Ok(HttpResponse::Ok().json(activity))
 }
 
 #[derive(Deserialize)]

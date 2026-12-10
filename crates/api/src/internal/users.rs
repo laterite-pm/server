@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::{error::ErrorResponse, web_auth::get_user_id};
+use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::get_user_id};
 use actix_web::{
     get, post, put,
     web::{self, Data},
@@ -11,6 +11,7 @@ use serde::Deserialize;
 use serde_json::json;
 use uuid::Uuid;
 
+use laterite_core::database::tables::{Table, UserProfiles, Users};
 use laterite_core::{
     actor::Actor,
     database::{
@@ -18,7 +19,7 @@ use laterite_core::{
         query_v1::JsonRow,
     },
     entities::users::{self, ensure_permissions},
-    request::params::CommaSeparated,
+    request::params::Columns,
     risk::{self, RiskSubject},
     utils::error::LateriteError,
     AppState,
@@ -92,10 +93,11 @@ pub fn users_router() -> Scope {
 #[derive(Deserialize)]
 struct UsersQuery {
     search: Option<String>,
-    columns: CommaSeparated,
+    columns: Columns,
     limit: Option<u32>,
     offset: Option<u32>,
-    order_by: Option<String>,
+    #[serde(default)]
+    order_by: Columns,
     order: Option<Order>,
     #[serde(default)]
     include_invited: bool,
@@ -106,25 +108,28 @@ pub async fn query_users(
     state: Data<AppState>,
     req: HttpRequest,
     query: web::Query<UsersQuery>,
-) -> HttpResponse {
+) -> Result<HttpResponse, LateriteApiError> {
     let user_id = match get_user_id(&state, &req) {
         Ok(v) => v,
-        Err(e) => return e,
+        Err(e) => return Ok(e),
     };
 
     if let Err(e) = ensure_permissions(user_id, &[], &["users:read"], &state).await {
-        return e.error_response();
+        return Ok(e.error_response());
     }
+
+    let columns = query.columns.checked(Users::COLUMNS)?;
+    let order_by = query.order_by.checked(Users::COLUMNS)?;
 
     let pattern = format!("%{}%", query.search.clone().unwrap_or_default());
 
     let mut select = Select::new("users", &state)
-        .columns(query.columns.to_vec())
+        .columns(columns)
         .limit(query.limit)
         .offset(query.offset)
         .expression("count(*) OVER()", "total_count")
         .order(query.order)
-        .order_by(query.order_by.clone())
+        .order_by(order_by)
         .filter_group(or(&[
             col("first_name").ilike(pattern.clone()),
             col("last_name").ilike(pattern.clone()),
@@ -145,7 +150,7 @@ pub async fn query_users(
         );
     }
 
-    match select.fetch_all::<JsonRow>().await {
+    Ok(match select.fetch_all::<JsonRow>().await {
         Ok(mut d) => {
             let count = d
                 .first()
@@ -165,7 +170,7 @@ pub async fn query_users(
             }))
         }
         Err(e) => e.error_response(),
-    }
+    })
 }
 
 #[derive(Deserialize)]
@@ -340,7 +345,7 @@ pub async fn revoke_permissions(
 
 #[derive(Deserialize)]
 struct UserQuery {
-    columns: CommaSeparated,
+    columns: Columns,
 }
 
 #[get("query")]
@@ -349,65 +354,19 @@ pub async fn query_user(
     req: HttpRequest,
     query: web::Query<UserQuery>,
     path: web::Path<UserParams>,
-) -> HttpResponse {
+) -> Result<HttpResponse, LateriteApiError> {
     let user_id = match get_user_id(&state, &req) {
         Ok(v) => v,
-        Err(e) => return e,
+        Err(e) => return Ok(e),
     };
 
     if let Err(e) = ensure_permissions(user_id, &[], &["users:read"], &state).await {
-        return HttpResponse::Forbidden().json(e);
+        return Ok(HttpResponse::Forbidden().json(e));
     }
 
-    match Select::new("users", &state)
-        .columns(query.columns.to_vec())
-        .filter(col("user_id").eq(path.user_id))
-        .fetch_one::<JsonRow>()
-        .await
-    {
-        Ok(d) => HttpResponse::Ok().json(d),
-        Err(e) => {
-            if e.error == "row-not-found" {
-                return HttpResponse::NotFound().json(LateriteError {
-                    message: format!("User with ID '{}' does not exist", path.user_id),
-                    error: "user-not-found".to_string(),
-                });
-            }
+    let columns = query.columns.checked(Users::COLUMNS)?;
 
-            HttpResponse::InternalServerError().json(e)
-        }
-    }
-}
-
-const DISPLAY_COLUMNS: [&str; 4] = ["email", "first_name", "last_name", "user_created"];
-
-#[get("display")]
-pub async fn get_user_display(
-    state: Data<AppState>,
-    req: HttpRequest,
-    query: web::Query<UserQuery>,
-    path: web::Path<UserParams>,
-) -> HttpResponse {
-    if let Err(e) = get_user_id(&state, &req) {
-        return e;
-    }
-
-    let columns = query.columns.to_vec();
-    if let Some(column) = columns
-        .iter()
-        .find(|c| !DISPLAY_COLUMNS.contains(&c.as_str()))
-    {
-        return HttpResponse::BadRequest().json(LateriteError {
-            message: format!(
-                "Column '{}' is not available for display, allowed columns are: {}",
-                column,
-                DISPLAY_COLUMNS.join(", ")
-            ),
-            error: "invalid-column".to_string(),
-        });
-    }
-
-    match Select::new("users", &state)
+    Ok(match Select::new("users", &state)
         .columns(columns)
         .filter(col("user_id").eq(path.user_id))
         .fetch_one::<JsonRow>()
@@ -416,15 +375,48 @@ pub async fn get_user_display(
         Ok(d) => HttpResponse::Ok().json(d),
         Err(e) => {
             if e.error == "row-not-found" {
-                return HttpResponse::NotFound().json(LateriteError {
+                return Ok(HttpResponse::NotFound().json(LateriteError {
                     message: format!("User with ID '{}' does not exist", path.user_id),
                     error: "user-not-found".to_string(),
-                });
+                }));
             }
 
             HttpResponse::InternalServerError().json(e)
         }
+    })
+}
+
+#[get("display")]
+pub async fn get_user_display(
+    state: Data<AppState>,
+    req: HttpRequest,
+    query: web::Query<UserQuery>,
+    path: web::Path<UserParams>,
+) -> Result<HttpResponse, LateriteApiError> {
+    if let Err(e) = get_user_id(&state, &req) {
+        return Ok(e);
     }
+
+    let columns = query.columns.checked(UserProfiles::COLUMNS)?;
+
+    Ok(match Select::new("users", &state)
+        .columns(columns)
+        .filter(col("user_id").eq(path.user_id))
+        .fetch_one::<JsonRow>()
+        .await
+    {
+        Ok(d) => HttpResponse::Ok().json(d),
+        Err(e) => {
+            if e.error == "row-not-found" {
+                return Ok(HttpResponse::NotFound().json(LateriteError {
+                    message: format!("User with ID '{}' does not exist", path.user_id),
+                    error: "user-not-found".to_string(),
+                }));
+            }
+
+            HttpResponse::InternalServerError().json(e)
+        }
+    })
 }
 
 #[derive(Deserialize)]

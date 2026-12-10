@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::error::ErrorResponse;
+use crate::error::{ErrorResponse, LateriteApiError};
 use crate::web_auth::get_user_id;
 use actix_web::{
     get, post,
@@ -12,12 +12,13 @@ use serde::Deserialize;
 use serde_json::json;
 use uuid::Uuid;
 
+use laterite_core::database::tables::{Table, UserProfiles};
 use laterite_core::{
     database::{
         query::{and, col, Select},
         query_v1::JsonRow,
     },
-    request::params::CommaSeparated,
+    request::params::Columns,
     entities::tasks::{self, ensure_task_access},
     utils::error::LateriteError,
     AppState,
@@ -36,7 +37,7 @@ struct TaskCollaboratorsParams {
 
 #[derive(Deserialize)]
 struct TaskCollaboratorsQuery {
-    columns: CommaSeparated,
+    columns: Columns,
 }
 
 #[get("")]
@@ -45,15 +46,17 @@ pub async fn get_task_collaborators(
     req: HttpRequest,
     query: web::Query<TaskCollaboratorsQuery>,
     path: web::Path<TaskCollaboratorsParams>,
-) -> HttpResponse {
+) -> Result<HttpResponse, LateriteApiError> {
     let user_id = match get_user_id(&state, &req) {
         Ok(v) => v,
-        Err(e) => return e,
+        Err(e) => return Ok(e),
     };
 
     if let Err(e) = ensure_task_access(&state, Some(path.task_id), user_id).await {
-        return e.error_response();
+        return Ok(e.error_response());
     }
+
+    let columns = query.columns.checked(UserProfiles::COLUMNS)?;
 
     let collaborators = match Select::new("task_associations", &state)
         .columns(vec!["task_association_associated_id"])
@@ -76,22 +79,22 @@ pub async fn get_task_collaborators(
         }
         Err(e) => {
             if e.error == "row-not-found" {
-                return HttpResponse::NotFound().json(LateriteError {
+                return Ok(HttpResponse::NotFound().json(LateriteError {
                     message: format!("No collaborators found for task with id '{}'", path.task_id),
                     error: "project-not-found".to_string(),
-                });
+                }));
             }
 
-            return HttpResponse::InternalServerError().json(e);
+            return Ok(HttpResponse::InternalServerError().json(e));
         }
     };
 
     if collaborators.is_empty() {
-        return HttpResponse::Ok().json(json!([]));
+        return Ok(HttpResponse::Ok().json(json!([])));
     }
 
-    match Select::new("users", &state)
-        .columns(query.columns.to_vec())
+    Ok(match Select::new("users", &state)
+        .columns(columns)
         .filter(col("user_id").in_values(&collaborators))
         .fetch_all::<JsonRow>()
         .await
@@ -99,15 +102,15 @@ pub async fn get_task_collaborators(
         Ok(d) => HttpResponse::Ok().json(d),
         Err(e) => {
             if e.error == "row-not-found" {
-                return HttpResponse::NotFound().json(LateriteError {
+                return Ok(HttpResponse::NotFound().json(LateriteError {
                     message: format!("No collaborators found for task with id '{}'", path.task_id),
                     error: "project-not-found".to_string(),
-                });
+                }));
             }
 
             HttpResponse::InternalServerError().json(e)
         }
-    }
+    })
 }
 
 #[derive(Deserialize)]
@@ -134,10 +137,17 @@ pub async fn create_task_collaborators(
 
     match tasks::TaskCollaborators::new(path.task_id, user_id, body.user_ids.clone())
         .activity_log()
+        .ensure_permission()
         .create(&app_data)
         .await
     {
         Ok(()) => HttpResponse::NoContent().finish(),
-        Err(e) => HttpResponse::InternalServerError().json(e),
+        Err(e) => {
+            if e.error == "task-not-found" {
+                return HttpResponse::NotFound().json(e);
+            }
+
+            e.error_response()
+        }
     }
 }

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::error::ErrorResponse;
+use crate::error::{ErrorResponse, LateriteApiError};
 use crate::web_auth::get_user_id;
 use actix_web::{
     delete, get, patch, post, put,
@@ -12,6 +12,7 @@ use serde::Deserialize;
 use serde_json::json;
 use uuid::Uuid;
 
+use laterite_core::database::tables::{Pages, Table};
 use laterite_core::{
     database::{
         query::{col, Select},
@@ -19,7 +20,7 @@ use laterite_core::{
     },
     entities::pages::{self, ensure_page_permission},
     entities::projects::is_project_collaborator,
-    request::params::CommaSeparated,
+    request::params::Columns,
     risk::{RiskEvent, RiskEventType},
     utils::error::LateriteError,
     AppState,
@@ -49,7 +50,7 @@ struct PagesQuery {
     association_type: String,
     associated_id: Uuid,
     search: Option<String>,
-    columns: CommaSeparated,
+    columns: Columns,
     limit: Option<u32>,
     offset: Option<u32>,
 }
@@ -68,16 +69,16 @@ pub async fn get_pages(
     state: Data<AppState>,
     req: HttpRequest,
     query: web::Query<PagesQuery>,
-) -> HttpResponse {
+) -> Result<HttpResponse, LateriteApiError> {
     let user_id = match get_user_id(&state, &req) {
         Ok(v) => v,
-        Err(e) => return e,
+        Err(e) => return Ok(e),
     };
 
     let allowed = match query.association_type.as_str() {
         "project" => match is_project_collaborator(&state, query.associated_id, user_id).await {
             Ok(is_collaborator) => is_collaborator,
-            Err(e) => return e.error_response(),
+            Err(e) => return Ok(e.error_response()),
         },
         "user" => query.associated_id == user_id,
         _ => false,
@@ -94,17 +95,19 @@ pub async fn get_pages(
         .record(&state)
         .await;
 
-        return LateriteError {
+        return Ok(LateriteError {
             message: "You do not have permission to access this resource".to_string(),
             error: "insufficient-permissions".to_string(),
         }
-        .error_response();
+        .error_response());
     }
+
+    let columns = query.columns.checked(Pages::COLUMNS)?;
 
     let pattern = format!("%{}%", query.search.clone().unwrap_or_default());
 
-    match Select::new("pages", &state)
-        .columns(query.columns.to_vec())
+    Ok(match Select::new("pages", &state)
+        .columns(columns)
         .limit(query.limit)
         .offset(query.offset)
         .filter(col("page_association_type").eq(query.association_type.clone()))
@@ -117,7 +120,7 @@ pub async fn get_pages(
     {
         Ok(d) => HttpResponse::Ok().json(d),
         Err(e) => e.error_response(),
-    }
+    })
 }
 
 #[post("create")]

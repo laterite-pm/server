@@ -5,6 +5,7 @@ use crate::utils::error::LateriteError;
 use crate::AppState;
 
 use super::filter::{Filter, FilterGroup};
+use super::name;
 
 /// A builder for PostgreSQL DELETE queries. It refuses to run without a WHERE
 /// clause, so it can never empty a table.
@@ -75,6 +76,8 @@ impl<'a> Delete<'a> {
     }
 
     fn build_query(&self) -> Result<String, LateriteError> {
+        name::ensure_name(self.table)?;
+
         let prefix = &self.app_state.config.database.table_prefix;
         let mut param_index = 1i32;
         let mut where_parts = Vec::new();

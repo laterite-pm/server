@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::{error::ErrorResponse, web_auth::get_user_id};
+use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::get_user_id};
 use actix_web::{
     get, post,
     web::{self, Data},
@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
 
+use laterite_core::database::tables::{Directories, Table};
 use laterite_core::{
     database::{ query::{col, Order, Select}, query_v1::JsonRow, },
     entities::{
@@ -18,6 +19,7 @@ use laterite_core::{
         tasks::get_task_permission_associated_ids,
         users::ensure_permissions,
     },
+    request::params::Columns,
     utils::error::LateriteError,
     AppState,
 };
@@ -35,7 +37,8 @@ struct DirectoriesParams {
     parent_id: Option<Uuid>,
     search: Option<String>,
     order: Option<Order>,
-    order_by: Option<String>,
+    #[serde(default)]
+    order_by: Columns,
     limit: Option<u32>,
     offset: Option<u32>,
 }
@@ -45,25 +48,27 @@ pub async fn get_directories(
     state: Data<AppState>,
     req: HttpRequest,
     params: web::Query<DirectoriesParams>,
-) -> HttpResponse {
+) -> Result<HttpResponse, LateriteApiError> {
     let user_id = match get_user_id(&state, &req) {
         Ok(v) => v,
-        Err(e) => return e,
+        Err(e) => return Ok(e),
     };
 
     let resource_ids = match get_task_permission_associated_ids(&state, params.associated_id).await {
         Ok(ids) => ids,
-        Err(e) => return HttpResponse::InternalServerError().json(e),
+        Err(e) => return Ok(HttpResponse::InternalServerError().json(e)),
     };
 
     if let Err(e) = ensure_permissions(user_id, &resource_ids, &["files:read"], &state).await {
-        return e.error_response();
+        return Ok(e.error_response());
     }
+
+    let order_by = params.order_by.checked(Directories::COLUMNS)?;
 
     let mut query = Select::new("directories", &state)
         .columns(["directory_id", "directory_name", "directory_created"])
         .filter(col("directory_associated_id").eq(params.associated_id))
-        .order_by(params.order_by.clone())
+        .order_by(order_by)
         .order(params.order)
         .limit(params.limit)
         .offset(params.offset);
@@ -80,10 +85,10 @@ pub async fn get_directories(
         }
     }
 
-    match query.fetch_all::<JsonRow>().await {
+    Ok(match query.fetch_all::<JsonRow>().await {
         Ok(d) => HttpResponse::Ok().json(d),
         Err(e) => HttpResponse::InternalServerError().json(e),
-    }
+    })
 }
 
 #[derive(Serialize, FromRow)]

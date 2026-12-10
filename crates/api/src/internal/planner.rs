@@ -1,20 +1,22 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::web_auth::get_user_id;
+use crate::{error::LateriteApiError, web_auth::get_user_id};
 use actix_web::{
     post, put,
     web::{self, Data},
     HttpRequest, HttpResponse, Scope,
 };
+use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use serde_json::json;
 use uuid::Uuid;
 
+use laterite_core::database::tables::{PlannerEvents, Table};
 use laterite_core::{
-    database::{ query::{Join, Select}, query_v1::JsonRow, },
+    database::{ query::{col, Join, Select}, query_v1::JsonRow, },
     entities::planner::{ create_planner_event, update_planner_event, CreatePlannerEventData, PlannerEvent, },
-    request::body::QueryBody,
+    request::params::Columns,
     AppState,
 };
 
@@ -34,34 +36,62 @@ struct EventIdPath {
     event_id: Uuid,
 }
 
+#[derive(Deserialize)]
+struct EventsQuery {
+    columns: Columns,
+    /// Keeps the events that end at or after this moment.
+    from: Option<DateTime<Utc>>,
+    /// Keeps the events that start at or before this moment.
+    to: Option<DateTime<Utc>>,
+    limit: Option<u32>,
+    offset: Option<u32>,
+}
+
+/// An event planned for a task comes with the `task_id` and `task_name` of
+/// that task.
 #[post("query")]
 pub async fn query_events(
     state: Data<AppState>,
     req: HttpRequest,
-    body: web::Json<QueryBody>,
-) -> HttpResponse {
+    body: web::Json<EventsQuery>,
+) -> Result<HttpResponse, LateriteApiError> {
     // Maybe use later for user that only have permissions to see their own projects
     let _user_id = match get_user_id(&state, &req) {
         Ok(v) => v,
-        Err(e) => return e,
+        Err(e) => return Ok(e),
     };
 
-    match Select::new("event_associations", &state)
+    let columns = body.columns.checked(PlannerEvents::COLUMNS)?;
+
+    let mut select = Select::new("event_associations", &state)
         .column("event_association_id")
         .limit(body.limit)
-        .join(Some(
-            Join::left("planner_events", "event_association_event_id", "event_id")
-                .columns(body.columns.clone())
-                .filters(body.filters.clone()),
-        ))
-        .joins(body.joins.clone())
         .offset(body.offset)
-        .fetch_all::<JsonRow>()
-        .await
-    {
+        .join(Some(
+            Join::left("planner_events", "event_association_event_id", "event_id").columns(columns),
+        ))
+        .join(Some(
+            Join::left("tasks", "event_resource_id", "task_id")
+                .from_table("planner_events")
+                .columns(["task_id", "task_name"])
+                .filter(
+                    col("event_resource_type")
+                        .table("planner_events")
+                        .eq("task"),
+                ),
+        ));
+
+    if let Some(from) = body.from {
+        select = select.filter(col("event_end").table("planner_events").gte(from));
+    }
+    if let Some(to) = body.to {
+        select = select.filter(col("event_start").table("planner_events").lte(to));
+    }
+
+    Ok(match select.fetch_all::<JsonRow>().await {
         Ok(d) => HttpResponse::Ok().json(d),
         Err(e) => HttpResponse::InternalServerError().json(e),
-    }
+    })
 }
 
 #[post("create")]

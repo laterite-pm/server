@@ -5,6 +5,7 @@ mod delete;
 mod filter;
 mod insert;
 mod join;
+mod name;
 mod select;
 mod subquery;
 mod update;

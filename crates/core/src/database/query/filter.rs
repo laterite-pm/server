@@ -3,6 +3,7 @@
 
 use crate::{database::cast::is_uuid_column, utils::error::LateriteError};
 
+use super::name::{ensure_name, ensure_qualified_name};
 use super::value::BoxedValue;
 use serde::Deserialize;
 use sqlx::query::Query;
@@ -96,12 +97,18 @@ impl FilterOperand {
 /// // IN clause
 /// let filter = col("id").in_values(&[1, 2, 3]);
 /// ```
-#[derive(Debug, Clone, serde::Deserialize)]
+#[derive(Debug, Clone)]
 pub struct Filter {
     pub(crate) table: Option<String>,
-    pub(crate) column: String,
+    pub(crate) column: FilterColumn,
     pub(crate) operator: FilterOperator,
     pub(crate) values: Vec<FilterOperand>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct FilterColumn {
+    name: String,
+    lower: bool,
 }
 
 /// The comparison operator for a filter.
@@ -151,7 +158,7 @@ impl FilterOperator {
 /// for building type-safe filter conditions.
 pub struct FilterBuilder {
     table: Option<String>,
-    column: String,
+    column: FilterColumn,
 }
 
 impl FilterBuilder {
@@ -159,8 +166,17 @@ impl FilterBuilder {
     pub fn new(column: impl Into<String>) -> Self {
         Self {
             table: None,
-            column: column.into(),
+            column: FilterColumn {
+                name: column.into(),
+                lower: false,
+            },
         }
+    }
+
+    /// Compares the column in lowercase, as `LOWER(column)`.
+    pub fn lower(mut self) -> Self {
+        self.column.lower = true;
+        self
     }
 
     /// Specifies which table this column belongs to.
@@ -568,10 +584,29 @@ impl Filter {
         param_index: &mut i32,
         prefix: &str,
     ) -> Result<String, LateriteError> {
+        if let Some(table) = &self.table {
+            ensure_name(table)?;
+        }
+        ensure_name(&self.column.name)?;
+
+        for value in &self.values {
+            if let FilterOperand::Column { table, column } = value {
+                if let Some(table) = table {
+                    ensure_name(table)?;
+                }
+                ensure_qualified_name(column)?;
+            }
+        }
+
         let column_name = if let Some(ref table) = self.table {
-            format!("{prefix}_{}.{}", table, self.column)
+            format!("{prefix}_{}.{}", table, self.column.name)
         } else {
-            self.column.clone()
+            self.column.name.clone()
+        };
+        let column_name = if self.column.lower {
+            format!("LOWER({column_name})")
+        } else {
+            column_name
         };
 
         match self.operator {
@@ -650,7 +685,7 @@ impl Filter {
                                 param_index
                             );
 
-                            if is_uuid_column(&self.column) {
+                            if is_uuid_column(&self.column.name) {
                                 result.push_str("::uuid");
                             }
                             *param_index += 1;
@@ -719,7 +754,7 @@ pub fn or(filters: &[Filter]) -> FilterGroup {
 }
 
 /// A group of filters combined with a logical operator.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone)]
 pub struct FilterGroup {
     pub(crate) operator: LogicalOperator,
     pub(crate) filters: Vec<Filter>,

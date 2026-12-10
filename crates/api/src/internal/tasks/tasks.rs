@@ -3,7 +3,7 @@
 
 use super::associations::task_associations_router;
 use super::group::{attach_field_values, project_association};
-use crate::error::ErrorResponse;
+use crate::error::{ErrorResponse, LateriteApiError};
 use crate::internal::tasks::{
     assignee::task_assignee_router, collaborators::task_collaborators_router, task_events_router,
     task_group_router, task_sections_router, task_stats_router,
@@ -15,12 +15,13 @@ use actix_web::{
     HttpRequest, HttpResponse, Scope,
 };
 use chrono::{DateTime, Utc};
+use laterite_core::database::tables::{Table, Tasks};
 use laterite_core::{
     database::{
         query::{col, Join, Order, Select, Subquery},
         query_v1::JsonRow,
     },
-    request::params::CommaSeparated,
+    request::params::Columns,
     entities::tasks::{self, ensure_task_access},
     utils::error::LateriteError,
     AppState,
@@ -61,13 +62,14 @@ pub fn task_router() -> Scope {
 struct TasksQuery {
     associated_id: Option<Uuid>,
     association_type: Option<String>,
-    columns: CommaSeparated,
+    columns: Columns,
     closed: Option<bool>,
     /// Keeps the tasks due at or after this moment, and the ones without a due date.
     due_from: Option<DateTime<Utc>>,
     /// Keeps the tasks due before this moment. Tasks without a due date never match.
     due_to: Option<DateTime<Utc>>,
-    order_by: Option<CommaSeparated>,
+    #[serde(default)]
+    order_by: Columns,
     order: Option<Order>,
     limit: Option<u32>,
     offset: Option<u32>,
@@ -102,11 +104,14 @@ pub async fn query_tasks(
     state: Data<AppState>,
     req: HttpRequest,
     query: web::Query<TasksQuery>,
-) -> HttpResponse {
+) -> Result<HttpResponse, LateriteApiError> {
     let user_id = match get_user_id(&state, &req) {
         Ok(v) => v,
-        Err(e) => return e,
+        Err(e) => return Ok(e),
     };
+
+    let columns = query.columns.checked(Tasks::COLUMNS)?;
+    let order_by = query.order_by.checked(Tasks::COLUMNS)?;
 
     let mut select = Select::new("task_associations", &state)
         .columns(vec!["task_association_order_key"])
@@ -129,10 +134,9 @@ pub async fn query_tasks(
         None => {}
     }
 
-    match select
+    Ok(match select
         .join(Some(
-            Join::left("tasks", "task_association_task_id", "task_id")
-                .columns(query.columns.to_vec()),
+            Join::left("tasks", "task_association_task_id", "task_id").columns(columns),
         ))
         .filter(col("task_trashed").table("tasks").is_null())
         .filter_expression(due_filter(query.due_from, query.due_to))
@@ -181,7 +185,7 @@ pub async fn query_tasks(
                 ),
             "subtask_count",
         )
-        .order_by(query.order_by.clone())
+        .order_by(order_by)
         .order_by_table("tasks".to_string())
         .order(query.order)
         .limit(query.limit)
@@ -191,7 +195,7 @@ pub async fn query_tasks(
     {
         Ok(d) => HttpResponse::Ok().json(d),
         Err(e) => HttpResponse::InternalServerError().json(e),
-    }
+    })
 }
 
 #[post("create")]
@@ -353,7 +357,7 @@ pub async fn set_task_due(
 
 #[derive(Deserialize)]
 struct TaskQuery {
-    columns: CommaSeparated,
+    columns: Columns,
     associated_id: Option<Uuid>,
     /// Adds the parent tasks as `parents`, top-level task first.
     #[serde(default)]
@@ -366,15 +370,17 @@ pub async fn get_task(
     req: HttpRequest,
     query: web::Query<TaskQuery>,
     path: web::Path<TaskIdPath>,
-) -> HttpResponse {
+) -> Result<HttpResponse, LateriteApiError> {
     let user_id = match get_user_id(&state, &req) {
         Ok(v) => v,
-        Err(e) => return e,
+        Err(e) => return Ok(e),
     };
 
     if let Err(e) = ensure_task_access(&state, Some(path.task_id), user_id).await {
-        return e.error_response();
+        return Ok(e.error_response());
     }
+
+    let columns = query.columns.checked(Tasks::COLUMNS)?;
 
     let association_join = match query.associated_id {
         Some(associated_id) => {
@@ -388,7 +394,7 @@ pub async fn get_task(
     };
 
     let mut task = match Select::new("tasks", &state)
-        .columns(query.columns.to_vec())
+        .columns(columns)
         .filter(col("task_id").eq(path.task_id))
         .join(Some(association_join.columns([
             "task_association_status",
@@ -401,20 +407,20 @@ pub async fn get_task(
         Ok(d) => d,
         Err(e) => {
             if e.error == "row-not-found" {
-                return HttpResponse::NotFound().json(LateriteError {
+                return Ok(HttpResponse::NotFound().json(LateriteError {
                     message: format!("Task with ID '{}' does not exist", path.task_id),
                     error: "task-not-found".to_string(),
-                });
+                }));
             }
 
-            return HttpResponse::InternalServerError().json(e);
+            return Ok(HttpResponse::InternalServerError().json(e));
         }
     };
 
     if query.include_parents {
         match tasks::get_task_parents(&state, path.task_id).await {
             Ok(parents) => task.0["parents"] = json!(parents),
-            Err(e) => return HttpResponse::InternalServerError().json(e),
+            Err(e) => return Ok(HttpResponse::InternalServerError().json(e)),
         }
     }
 
@@ -423,7 +429,7 @@ pub async fn get_task(
     let inherited_associated_id = if task.0["task_association_type"] == "task" {
         let ancestor_ids = match tasks::get_task_ancestor_ids(&state, path.task_id).await {
             Ok(ids) => ids,
-            Err(e) => return HttpResponse::InternalServerError().json(e),
+            Err(e) => return Ok(HttpResponse::InternalServerError().json(e)),
         };
 
         match Select::new("task_associations", &state)
@@ -436,7 +442,7 @@ pub async fn get_task(
             .await
         {
             Ok(associations) => associations.first().map(|(id,)| *id),
-            Err(e) => return HttpResponse::InternalServerError().json(e),
+            Err(e) => return Ok(HttpResponse::InternalServerError().json(e)),
         }
     } else {
         None
@@ -444,12 +450,12 @@ pub async fn get_task(
 
     task.0["inherited_associated_id"] = json!(inherited_associated_id);
 
-    HttpResponse::Ok().json(task)
+    Ok(HttpResponse::Ok().json(task))
 }
 
 #[derive(Deserialize)]
 struct SubtasksQuery {
-    columns: CommaSeparated,
+    columns: Columns,
 }
 
 /// The subtasks of a task, oldest first. A subtask's status is the one on its
@@ -460,15 +466,17 @@ pub async fn get_task_subtasks(
     req: HttpRequest,
     query: web::Query<SubtasksQuery>,
     path: web::Path<TaskIdPath>,
-) -> HttpResponse {
+) -> Result<HttpResponse, LateriteApiError> {
     let user_id = match get_user_id(&state, &req) {
         Ok(v) => v,
-        Err(e) => return e,
+        Err(e) => return Ok(e),
     };
 
     if let Err(e) = ensure_task_access(&state, Some(path.task_id), user_id).await {
-        return e.error_response();
+        return Ok(e.error_response());
     }
+
+    let columns = query.columns.checked(Tasks::COLUMNS)?;
 
     let mut subtasks = match Select::new("task_associations", &state)
         .columns(vec![
@@ -487,8 +495,7 @@ pub async fn get_task_subtasks(
                 .eq("task"),
         )
         .join(Some(
-            Join::left("tasks", "task_association_task_id", "task_id")
-                .columns(query.columns.to_vec()),
+            Join::left("tasks", "task_association_task_id", "task_id").columns(columns),
         ))
         .filter(col("task_trashed").table("tasks").is_null())
         .join(Some(
@@ -540,12 +547,12 @@ pub async fn get_task_subtasks(
         .await
     {
         Ok(d) => d,
-        Err(e) => return HttpResponse::InternalServerError().json(e),
+        Err(e) => return Ok(HttpResponse::InternalServerError().json(e)),
     };
 
     let mut ancestor_ids = match tasks::get_task_ancestor_ids(&state, path.task_id).await {
         Ok(ids) => ids,
-        Err(e) => return HttpResponse::InternalServerError().json(e),
+        Err(e) => return Ok(HttpResponse::InternalServerError().json(e)),
     };
     ancestor_ids.push(path.task_id);
 
@@ -561,7 +568,7 @@ pub async fn get_task_subtasks(
         .await
     {
         Ok(associations) => associations.first().map(|(id,)| *id),
-        Err(e) => return HttpResponse::InternalServerError().json(e),
+        Err(e) => return Ok(HttpResponse::InternalServerError().json(e)),
     };
 
     for subtask in &mut subtasks {
@@ -569,10 +576,10 @@ pub async fn get_task_subtasks(
     }
 
     if let Err(e) = attach_field_values(&state, &mut subtasks).await {
-        return HttpResponse::InternalServerError().json(e);
+        return Ok(HttpResponse::InternalServerError().json(e));
     }
 
-    HttpResponse::Ok().json(subtasks)
+    Ok(HttpResponse::Ok().json(subtasks))
 }
 
 #[put("update")]

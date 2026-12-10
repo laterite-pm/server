@@ -8,6 +8,7 @@ use crate::database::cast::{is_jsonb_column, is_uuid_column};
 use crate::utils::error::LateriteError;
 use crate::AppState;
 
+use super::name;
 use super::value::BoxedValue;
 
 /// A type-safe builder for creating PostgreSQL INSERT queries.
@@ -156,6 +157,15 @@ impl<'a> Insert<'a> {
     ///
     /// This is an internal method used by `execute` and `fetch_one`.
     fn build_query(&self) -> Result<QueryBuilder, LateriteError> {
+        name::ensure_name(self.table)?;
+        name::ensure_names(
+            self.columns
+                .iter()
+                .map(|column| &column.column)
+                .chain(&self.entity_column)
+                .chain(&self.returning),
+        )?;
+
         let prefix = &self.app_state.config.database.table_prefix;
         let base_table = format!("{}_{}", prefix, self.table);
         let resource_table = format!("{}_resources", prefix);

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::error::ErrorResponse;
+use crate::error::{ErrorResponse, LateriteApiError};
 use crate::web_auth::get_user_id;
 use actix_web::{
     delete, get, post, put,
@@ -12,6 +12,7 @@ use serde::Deserialize;
 use serde_json::json;
 use uuid::Uuid;
 
+use laterite_core::database::tables::{Statuses, Table};
 use laterite_core::{
     database::{
         query::{col, Select},
@@ -19,7 +20,7 @@ use laterite_core::{
     },
     entities::status::{self, StatusType},
     entities::users::ensure_permissions,
-    request::params::CommaSeparated,
+    request::params::Columns,
     utils::error::LateriteError,
     AppState,
 };
@@ -48,7 +49,7 @@ struct StatusesQuery {
     association_type: String,
     associated_id: Uuid,
     search: Option<String>,
-    columns: CommaSeparated,
+    columns: Columns,
     limit: Option<u32>,
     offset: Option<u32>,
 }
@@ -68,22 +69,24 @@ pub async fn get_statuses(
     state: Data<AppState>,
     req: HttpRequest,
     query: web::Query<StatusesQuery>,
-) -> HttpResponse {
+) -> Result<HttpResponse, LateriteApiError> {
     let user_id = match get_user_id(&state, &req) {
         Ok(v) => v,
-        Err(e) => return e,
+        Err(e) => return Ok(e),
     };
 
     if let Err(e) =
         ensure_permissions(user_id, &[query.associated_id], &["fields:read"], &state).await
     {
-        return e.error_response();
+        return Ok(e.error_response());
     }
+
+    let columns = query.columns.checked(Statuses::COLUMNS)?;
 
     let pattern = format!("%{}%", query.search.clone().unwrap_or_default());
 
     let select = Select::new("status", &state)
-        .columns(query.columns.to_vec())
+        .columns(columns)
         .limit(query.limit)
         .offset(query.offset)
         .filter(col("status_type").eq(query.status_type.as_str()))
@@ -92,10 +95,10 @@ pub async fn get_statuses(
         .filter(col("status_associated_id").eq(query.associated_id))
         .order_by(vec!["status_id".to_string()]);
 
-    match select.fetch_all::<JsonRow>().await {
+    Ok(match select.fetch_all::<JsonRow>().await {
         Ok(d) => HttpResponse::Ok().json(d),
         Err(e) => e.error_response(),
-    }
+    })
 }
 
 #[post("create")]

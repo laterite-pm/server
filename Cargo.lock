@@ -2326,6 +2326,7 @@ dependencies = [
  "laterite-core",
  "laterite-macros",
  "laterite-stats",
+ "laterite-testing",
  "log",
  "serde",
  "serde_json",

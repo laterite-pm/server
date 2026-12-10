@@ -72,3 +72,49 @@ pub fn optional_fields(_attr: TokenStream, item: TokenStream) -> TokenStream {
 
     quote!(#ast).into()
 }
+
+/// Implements `Table` for a struct that mirrors a database table: `NAME` from
+/// `#[table("...")]`, `COLUMNS` from the field names. A field marked
+/// `#[hidden]` is left out of `COLUMNS` and listed in `HIDDEN` instead, so a
+/// request can never ask for it.
+///
+/// Only for use inside `laterite-core`, where the trait lives.
+#[proc_macro_derive(Table, attributes(table, hidden))]
+pub fn derive_table(item: TokenStream) -> TokenStream {
+    let ast = parse_macro_input!(item as ItemStruct);
+    let ident = &ast.ident;
+
+    let Some(table) = ast.attrs.iter().find(|a| a.path().is_ident("table")) else {
+        return syn::Error::new_spanned(ident, "missing #[table(\"name\")]")
+            .to_compile_error()
+            .into();
+    };
+    let name = match table.parse_args::<syn::LitStr>() {
+        Ok(name) => name,
+        Err(e) => return e.to_compile_error().into(),
+    };
+
+    let mut columns = Vec::new();
+    let mut hidden = Vec::new();
+    for field in &ast.fields {
+        let Some(field_ident) = &field.ident else {
+            continue;
+        };
+        let column = field_ident.to_string();
+
+        if field.attrs.iter().any(|a| a.path().is_ident("hidden")) {
+            hidden.push(column);
+        } else {
+            columns.push(column);
+        }
+    }
+
+    quote! {
+        impl crate::database::tables::Table for #ident {
+            const NAME: &'static str = #name;
+            const COLUMNS: &'static [&'static str] = &[#(#columns),*];
+            const HIDDEN: &'static [&'static str] = &[#(#hidden),*];
+        }
+    }
+    .into()
+}

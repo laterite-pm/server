@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::{error::ErrorResponse, web_auth::get_user_id};
+use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::get_user_id};
 use actix_web::{
     delete, get, patch, post,
     web::{self, Data},
@@ -10,10 +10,11 @@ use actix_web::{
 use serde::Deserialize;
 use serde_json::json;
 
+use laterite_core::database::tables::{Pins, Table};
 use laterite_core::{
     database::{ query_v1::JsonRow, query::{col, Join, Select}, },
     entities::pins,
-    request::params::CommaSeparated,
+    request::params::Columns,
     utils::error::LateriteError,
     AppState,
 };
@@ -29,7 +30,7 @@ pub fn pins_router() -> Scope {
 #[derive(Deserialize)]
 struct PinsQuery {
     pin_type: String,
-    columns: CommaSeparated,
+    columns: Columns,
     limit: Option<u32>,
     offset: Option<u32>,
 }
@@ -39,14 +40,16 @@ pub async fn get_pins(
     state: Data<AppState>,
     req: HttpRequest,
     query: web::Query<PinsQuery>,
-) -> HttpResponse {
+) -> Result<HttpResponse, LateriteApiError> {
     let user_id = match get_user_id(&state, &req) {
         Ok(v) => v,
-        Err(e) => return e,
+        Err(e) => return Ok(e),
     };
 
-    match Select::new("pins", &state)
-        .columns(query.columns.to_vec())
+    let columns = query.columns.checked(Pins::COLUMNS)?;
+
+    Ok(match Select::new("pins", &state)
+        .columns(columns)
         .limit(query.limit)
         .offset(query.offset)
         .filter(col("pin_type").eq(query.pin_type.clone()))
@@ -63,9 +66,9 @@ pub async fn get_pins(
         .fetch_all::<JsonRow>()
         .await
     {
-        Ok(d) => return HttpResponse::Ok().json(d),
-        Err(e) => return HttpResponse::InternalServerError().json(e),
-    }
+        Ok(d) => HttpResponse::Ok().json(d),
+        Err(e) => HttpResponse::InternalServerError().json(e),
+    })
 }
 
 #[derive(Deserialize)]

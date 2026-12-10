@@ -70,13 +70,14 @@ pub async fn create_task_association(
     body: web::Json<CreateTaskAssociationBody>,
     path: web::Path<CreateTaskAssociationParams>,
 ) -> HttpResponse {
-    let _user_id = match get_user_id(&app_data, &req) {
+    let user_id = match get_user_id(&app_data, &req) {
         Ok(v) => v,
         Err(e) => return e,
     };
 
-    match tasks::create_task_association(
+    match tasks::link_task(
         &app_data,
+        &user_id,
         &tasks::CreateTaskAssociationData {
             task_association_associated_id: body.task_association_associated_id.clone(),
             task_association_task_id: path.task_id.clone(),
@@ -89,10 +90,12 @@ pub async fn create_task_association(
     {
         Ok(()) => return HttpResponse::NoContent().finish(),
         Err(e) => match e.error.as_str() {
-            "task-not-found" => return HttpResponse::NotFound().json(e),
+            "task-not-found" | "project-not-found" => return HttpResponse::NotFound().json(e),
             "task-cycle" | "duplicate-association" => return HttpResponse::Conflict().json(e),
-            "invalid-order" => return HttpResponse::BadRequest().json(e),
-            _ => return HttpResponse::InternalServerError().json(e),
+            "invalid-order" | "invalid-association-type" => {
+                return HttpResponse::BadRequest().json(e)
+            }
+            _ => return e.error_response(),
         },
     };
 }

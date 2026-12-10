@@ -8,7 +8,12 @@ use crate::{
     AppState,
     {
         database::query::Insert,
-        entities::tasks::{get_task_ancestor_ids, task_exists},
+        entities::projects::{ensure_project_access, project_exists},
+        entities::tasks::{
+            ensure_task_access, get_task_ancestor_ids, get_task_permission_associated_ids,
+            task_exists,
+        },
+        entities::users::ensure_permissions,
     },
 };
 
@@ -18,6 +23,50 @@ pub struct CreateTaskAssociationData {
     pub task_association_order_key: Option<String>,
     pub task_association_section_id: Option<Uuid>,
     pub task_association_type: Option<String>,
+}
+
+/// Links a task to a project or to a parent task on behalf of `user_id`, who
+/// needs `tasks:update` on the task and `tasks:create` on what it is linked to.
+/// A task's permissions are read from its links, so nothing else may be linked
+/// here: collaborators and the assignee have functions of their own.
+pub async fn link_task(
+    state: &AppState,
+    user_id: &Uuid,
+    data: &CreateTaskAssociationData,
+) -> Result<(), LateriteError> {
+    let task_id = data.task_association_task_id;
+    let linked_to = data.task_association_associated_id;
+
+    task_exists(state, task_id).await?;
+
+    let resource_ids = get_task_permission_associated_ids(state, task_id).await?;
+    ensure_permissions(*user_id, &resource_ids, &["tasks:update"], state).await?;
+
+    match data.task_association_type.as_deref() {
+        Some("project") => {
+            project_exists(state, &linked_to).await?;
+            ensure_project_access(state, linked_to, *user_id).await?;
+            ensure_permissions(*user_id, &[linked_to], &["tasks:create"], state).await?;
+        }
+        Some("task") => {
+            task_exists(state, linked_to).await?;
+            ensure_task_access(state, Some(linked_to), *user_id).await?;
+
+            let parent_ids = get_task_permission_associated_ids(state, linked_to).await?;
+            ensure_permissions(*user_id, &parent_ids, &["tasks:create"], state).await?;
+        }
+        other => {
+            return Err(LateriteError {
+                message: format!(
+                    "The association type has to be 'project' or 'task', got '{}'",
+                    other.unwrap_or_default()
+                ),
+                error: "invalid-association-type".to_string(),
+            })
+        }
+    }
+
+    create_task_association(state, data).await
 }
 
 pub async fn create_task_association(

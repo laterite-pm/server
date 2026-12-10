@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::web_auth::get_user_id;
+use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::get_user_id};
 use actix_web::{
     post,
     web::{self, Data},
@@ -10,9 +10,10 @@ use actix_web::{
 use serde::Deserialize;
 use uuid::Uuid;
 
+use laterite_core::database::tables::{Table, UserProfiles};
 use laterite_core::{
     database::{ query::{and, col, Join, Select}, },
-    request::body::QueryBodySingle,
+    request::params::Columns,
     entities::tasks,
     entities::users::UserRow,
     utils::error::LateriteError,
@@ -30,21 +31,28 @@ struct QueryTaskCollaboratorsParams {
     task_id: Uuid,
 }
 
+#[derive(Deserialize)]
+struct AssigneeQuery {
+    columns: Columns,
+}
+
 #[post("query")]
 pub async fn query_task_assignee(
     state: Data<AppState>,
     req: HttpRequest,
-    body: web::Json<QueryBodySingle>,
+    body: web::Json<AssigneeQuery>,
     path: web::Path<QueryTaskCollaboratorsParams>,
-) -> HttpResponse {
+) -> Result<HttpResponse, LateriteApiError> {
     // Maybe use later for user that only have permissions to see their own projects
     let _user_id = match get_user_id(&state, &req) {
         Ok(v) => v,
-        Err(e) => return e,
+        Err(e) => return Ok(e),
     };
 
-    match Select::new("users", &state)
-        .columns(body.columns.clone())
+    let columns = body.columns.checked(UserProfiles::COLUMNS)?;
+
+    Ok(match Select::new("users", &state)
+        .columns(columns)
         .filter_group(and(&[
             col("task_association_task_id").eq(path.task_id),
             col("task_association_type").eq("assignee"),
@@ -60,15 +68,15 @@ pub async fn query_task_assignee(
         Ok(a) => HttpResponse::Ok().json(a),
         Err(e) => {
             if e.error == "row-not-found" {
-                return HttpResponse::NotFound().json(LateriteError {
+                return Ok(HttpResponse::NotFound().json(LateriteError {
                     message: format!("No assignee found for task with id '{}'", path.task_id),
                     error: "assignee-not-found".to_string(),
-                });
+                }));
             }
 
             HttpResponse::InternalServerError().json(e)
         }
-    }
+    })
 }
 
 #[derive(Deserialize)]
@@ -96,8 +104,12 @@ pub async fn create_task_assignee(
     match tasks::set_task_assignee(&state, &path.task_id, &user_id, &body.user_id).await {
         Ok(_) => HttpResponse::NoContent().finish(),
         Err(e) => {
+            if e.error == "task-not-found" {
+                return HttpResponse::NotFound().json(e);
+            }
+
             println!("{}", e);
-            HttpResponse::InternalServerError().json(e)
+            e.error_response()
         }
     }
 }

@@ -9,13 +9,12 @@ use sqlx::prelude::FromRow;
 
 use crate::database::query_v1::JsonRow;
 use crate::database::transform::apply_transformers;
-use crate::request::body::QueryBody;
-use crate::request::params::CommaSeparated;
 use crate::utils::error::LateriteError;
 use crate::AppState;
 
 use super::filter::{Filter, FilterGroup};
 use super::join::Join;
+use super::name;
 use super::subquery::Subquery;
 
 /// A type-safe builder for creating PostgreSQL SELECT queries.
@@ -98,18 +97,6 @@ impl OrderByColumns for Vec<String> {
     }
 }
 
-impl OrderByColumns for Option<String> {
-    fn into_columns(self) -> Vec<String> {
-        self.into_iter().collect()
-    }
-}
-
-impl OrderByColumns for Option<CommaSeparated> {
-    fn into_columns(self) -> Vec<String> {
-        self.map(|c| c.to_vec()).unwrap_or_default()
-    }
-}
-
 #[derive(Clone)]
 pub struct OrderBy {
     pub column: String,
@@ -161,33 +148,6 @@ impl<'a> Select<'a> {
     pub fn for_update(mut self) -> Self {
         self.for_update = true;
         self
-    }
-
-    pub fn from_query_body(
-        table: &'a str,
-        app_state: &'a AppState,
-        body: &QueryBody,
-    ) -> Select<'a> {
-        let mut select = Select::new(table, app_state)
-            .columns(body.columns.clone())
-            .joins(body.joins.clone())
-            .filters(body.filters.clone())
-            .filter_groups(body.filter_groups.clone())
-            .limit(body.limit)
-            .offset(body.offset)
-            .order_by(body.order_by.clone())
-            .order_by_table(body.order_by_table.clone())
-            .order(body.order);
-
-        if let Some(alias) = body.alias.clone() {
-            select = select.alias(alias);
-        }
-
-        if let Some(collation) = body.collation.clone() {
-            select = select.collate(collation);
-        }
-
-        select
     }
 
     /// Returns every table involved in this query — the base table followed by
@@ -551,10 +511,36 @@ impl<'a> Select<'a> {
         self
     }
 
+    /// Joins, filters and subqueries check their own names when they are built.
+    fn ensure_names(&self) -> Result<(), LateriteError> {
+        name::ensure_name(self.table)?;
+        name::ensure_names(
+            self.alias
+                .iter()
+                .chain(self.columns.iter().flatten())
+                .chain(&self.order_by_cols)
+                .chain(&self.order_by_table)
+                .chain(&self.collation)
+                .chain(self.expressions.iter().map(|(_, alias)| alias))
+                .chain(self.subqueries.iter().map(|(_, alias)| alias)),
+        )?;
+
+        for order_by in &self.order_bys {
+            name::ensure_name(&order_by.column)?;
+            name::ensure_names(order_by.table.iter().chain(&order_by.collation))?;
+        }
+
+        Ok(())
+    }
+
     fn build_query(&self) -> Result<QueryBuilder, LateriteError> {
+        self.ensure_names()?;
+
         let Some(other) = &self.union_all else {
             return self.build_select(1);
         };
+
+        other.ensure_names()?;
 
         let (Some(left_columns), Some(right_columns)) = (&self.columns, &other.columns) else {
             return Err(LateriteError {
@@ -1005,6 +991,8 @@ impl<'a> Select<'a> {
     /// let exists: bool = select.exists().await?;
     /// ```
     pub async fn exists(&self) -> Result<bool, LateriteError> {
+        self.ensure_names()?;
+
         let prefix = &self.app_state.config.database.table_prefix;
         let base_table = if self.table.starts_with(&format!("{prefix}_")) {
             self.table.to_string()

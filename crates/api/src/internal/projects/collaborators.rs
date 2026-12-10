@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::error::ErrorResponse;
+use crate::error::{ErrorResponse, LateriteApiError};
 use crate::web_auth::get_user_id;
 use actix_web::{
     delete, get,
@@ -12,13 +12,14 @@ use serde::Deserialize;
 use serde_json::json;
 use uuid::Uuid;
 
+use laterite_core::database::tables::{Table, UserProfiles};
 use laterite_core::{
     database::{
         query::{col, or, Join, Order, Select},
         query_v1::JsonRow,
     },
     entities::projects,
-    request::params::CommaSeparated,
+    request::params::Columns,
     entities::users::ensure_permissions,
     AppState,
 };
@@ -69,10 +70,11 @@ pub async fn delete_project_collaborators(
 #[derive(Deserialize)]
 struct ProjectCollaboratorsQuery {
     search: Option<String>,
-    columns: CommaSeparated,
+    columns: Columns,
     limit: Option<u32>,
     offset: Option<u32>,
-    order_by: Option<String>,
+    #[serde(default)]
+    order_by: Columns,
     order: Option<Order>,
 }
 
@@ -86,10 +88,10 @@ pub async fn get_project_collaborators(
     req: HttpRequest,
     query: web::Query<ProjectCollaboratorsQuery>,
     path: web::Path<ProjectCollaboratorsParams>,
-) -> HttpResponse {
+) -> Result<HttpResponse, LateriteApiError> {
     let user_id = match get_user_id(&state, &req) {
         Ok(v) => v,
-        Err(e) => return e,
+        Err(e) => return Ok(e),
     };
 
     if let Err(e) = ensure_permissions(
@@ -103,8 +105,11 @@ pub async fn get_project_collaborators(
     )
     .await
     {
-        return e.error_response();
+        return Ok(e.error_response());
     }
+
+    let columns = query.columns.checked(UserProfiles::COLUMNS)?;
+    let order_by = query.order_by.checked(UserProfiles::COLUMNS)?;
 
     let pattern = format!("%{}%", query.search.clone().unwrap_or_default());
 
@@ -166,16 +171,16 @@ pub async fn get_project_collaborators(
         .await
     {
         Ok(row) => row["total_count"].clone(),
-        Err(e) => return e.error_response(),
+        Err(e) => return Ok(e.error_response()),
     };
 
-    match Select::new("users", &state)
+    Ok(match Select::new("users", &state)
         .destinct(true)
-        .columns(query.columns.to_vec())
+        .columns(columns)
         .limit(query.limit)
         .offset(query.offset)
         .order(query.order)
-        .order_by(query.order_by.clone())
+        .order_by(order_by)
         .join(Some(collab_join(&["project_association_type"])))
         .join(Some(invite_join(&["invite_id", "invite_expires"])))
         .filter_group(collab_or_invited_filter())
@@ -190,7 +195,7 @@ pub async fn get_project_collaborators(
             }
         })),
         Err(e) => e.error_response(),
-    }
+    })
 }
 
 /// Queries users that are indirect collaborators of a project, i.e. users
@@ -202,10 +207,10 @@ pub async fn get_indirect_project_collaborators(
     req: HttpRequest,
     query: web::Query<ProjectCollaboratorsQuery>,
     path: web::Path<ProjectCollaboratorsParams>,
-) -> HttpResponse {
+) -> Result<HttpResponse, LateriteApiError> {
     let user_id = match get_user_id(&state, &req) {
         Ok(v) => v,
-        Err(e) => return e,
+        Err(e) => return Ok(e),
     };
 
     if let Err(e) = ensure_permissions(
@@ -219,8 +224,11 @@ pub async fn get_indirect_project_collaborators(
     )
     .await
     {
-        return e.error_response();
+        return Ok(e.error_response());
     }
+
+    let columns = query.columns.checked(UserProfiles::COLUMNS)?;
+    let order_by = query.order_by.checked(UserProfiles::COLUMNS)?;
 
     let pattern = format!("%{}%", query.search.clone().unwrap_or_default());
 
@@ -307,16 +315,16 @@ pub async fn get_indirect_project_collaborators(
         .await
     {
         Ok(row) => row["total_count"].clone(),
-        Err(e) => return e.error_response(),
+        Err(e) => return Ok(e.error_response()),
     };
 
-    match Select::new("users", &state)
+    Ok(match Select::new("users", &state)
         .destinct(true)
-        .columns(query.columns.to_vec())
+        .columns(columns)
         .limit(query.limit)
         .offset(query.offset)
         .order(query.order)
-        .order_by(query.order_by.clone())
+        .order_by(order_by)
         .join(Some(user_assoc_join()))
         .join(Some(project_assoc_join()))
         .join(Some(direct_assoc_join()))
@@ -332,5 +340,5 @@ pub async fn get_indirect_project_collaborators(
             }
         })),
         Err(e) => e.error_response(),
-    }
+    })
 }

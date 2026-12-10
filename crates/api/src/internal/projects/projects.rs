@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use crate::{
-    error::ErrorResponse,
+    error::{ErrorResponse, LateriteApiError},
     internal::projects::{
         collaborators::project_collaborators_router,
         delete_summary::get_project_delete_summary, fields::project_fields_router,
@@ -19,6 +19,7 @@ use serde::Deserialize;
 use serde_json::json;
 use uuid::Uuid;
 
+use laterite_core::database::tables::{Projects, Table};
 use laterite_core::{
     actor::Actor,
     database::{
@@ -27,7 +28,7 @@ use laterite_core::{
     },
     entities::projects::{self, ensure_project_access},
     entities::users::has_permissions,
-    request::params::CommaSeparated,
+    request::params::{Columns, CommaSeparated},
     utils::error::LateriteError,
     AppState,
 };
@@ -56,12 +57,13 @@ pub fn projects_router() -> Scope {
 #[derive(Deserialize)]
 struct ProjectsQuery {
     search: Option<String>,
-    columns: CommaSeparated,
+    columns: Columns,
     exclude_ids: Option<CommaSeparated>,
     include_archived: Option<bool>,
     limit: Option<u32>,
     offset: Option<u32>,
-    order_by: Option<String>,
+    #[serde(default)]
+    order_by: Columns,
     order: Option<Order>,
 }
 
@@ -70,16 +72,19 @@ pub async fn query_projects(
     state: Data<AppState>,
     req: HttpRequest,
     query: web::Query<ProjectsQuery>,
-) -> HttpResponse {
+) -> Result<HttpResponse, LateriteApiError> {
     let user_id = match get_user_id(&state, &req) {
         Ok(v) => v,
-        Err(e) => return e,
+        Err(e) => return Ok(e),
     };
+
+    let columns = query.columns.checked(Projects::COLUMNS)?;
+    let order_by = query.order_by.checked(Projects::COLUMNS)?;
 
     let pattern = format!("%{}%", query.search.clone().unwrap_or_default());
 
     let mut select = Select::new("projects", &state)
-        .columns(query.columns.to_vec())
+        .columns(columns)
         .limit(query.limit)
         .offset(query.offset)
         .expression("count(*) OVER()", "total_count")
@@ -136,7 +141,7 @@ pub async fn query_projects(
             "file_count",
         )
         .order(query.order)
-        .order_by(query.order_by.clone())
+        .order_by(order_by)
         .join(Some(
             Join::left("clients", "project_client_id", "client_id").columns(["client_name"]),
         ))
@@ -159,10 +164,10 @@ pub async fn query_projects(
             match Uuid::parse_str(&id) {
                 Ok(v) => exclude_ids.push(v),
                 Err(_) => {
-                    return HttpResponse::BadRequest().json(LateriteError {
+                    return Ok(HttpResponse::BadRequest().json(LateriteError {
                         message: format!("'{id}' is not a project id"),
                         error: "invalid-project-id".to_string(),
-                    })
+                    }))
                 }
             }
         }
@@ -187,7 +192,7 @@ pub async fn query_projects(
         ));
     }
 
-    match select.fetch_all::<JsonRow>().await {
+    Ok(match select.fetch_all::<JsonRow>().await {
         Ok(mut d) => {
             let count = d
                 .first()
@@ -207,7 +212,7 @@ pub async fn query_projects(
             }))
         }
         Err(e) => e.error_response(),
-    }
+    })
 }
 
 #[derive(Deserialize)]
@@ -217,7 +222,7 @@ struct ProjectParams {
 
 #[derive(Deserialize)]
 struct ProjectQuery {
-    columns: CommaSeparated,
+    columns: Columns,
     include_pages: Option<bool>,
 }
 
@@ -227,18 +232,20 @@ pub async fn query_project(
     req: HttpRequest,
     query: web::Query<ProjectQuery>,
     path: web::Path<ProjectParams>,
-) -> HttpResponse {
+) -> Result<HttpResponse, LateriteApiError> {
     let user_id = match get_user_id(&state, &req) {
         Ok(v) => v,
-        Err(e) => return e,
+        Err(e) => return Ok(e),
     };
 
     if let Err(e) = ensure_project_access(&state, path.project_id, user_id).await {
-        return e.error_response();
+        return Ok(e.error_response());
     }
 
+    let columns = query.columns.checked(Projects::COLUMNS)?;
+
     let select = Select::new("projects", &state)
-        .columns(query.columns.to_vec())
+        .columns(columns)
         .join(Some(
             Join::left("clients", "project_client_id", "client_id").columns(["client_name"]),
         ))
@@ -248,7 +255,7 @@ pub async fn query_project(
         ))
         .filter(col("project_id").eq(path.project_id));
 
-    match select.fetch_one::<JsonRow>().await {
+    Ok(match select.fetch_one::<JsonRow>().await {
         Ok(mut d) => {
             if query.include_pages.unwrap_or(false) {
                 match Select::new("pages", &state)
@@ -272,7 +279,7 @@ pub async fn query_project(
                     .await
                 {
                     Ok(pages) => d.0["pages"] = json!(pages),
-                    Err(e) => return e.error_response(),
+                    Err(e) => return Ok(e.error_response()),
                 }
             }
 
@@ -280,15 +287,15 @@ pub async fn query_project(
         }
         Err(e) => {
             if e.error == "row-not-found" {
-                return HttpResponse::NotFound().json(LateriteError {
+                return Ok(HttpResponse::NotFound().json(LateriteError {
                     message: format!("Project with ID '{}' does not exist", path.project_id),
                     error: "project-not-found".to_string(),
-                });
+                }));
             }
 
             HttpResponse::InternalServerError().json(e)
         }
-    }
+    })
 }
 
 #[post("create")]
