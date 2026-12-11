@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use super::keys::{
     Setting, TaskListCompact, TaskListDisplayStyle, TaskListShowCheckboxes, Theme,
-    ThemeDarkChrome, ThemeVariant,
+    ThemeDarkChrome,
 };
 use crate::{
     database::query::{col, Select},
@@ -43,7 +43,6 @@ pub async fn update_user_settings(
                 TaskListShowCheckboxes::validate_json(state, value).await?
             }
             Theme::KEY => Theme::validate_json(state, value).await?,
-            ThemeVariant::KEY => ThemeVariant::validate_json(state, value).await?,
             ThemeDarkChrome::KEY => ThemeDarkChrome::validate_json(state, value).await?,
             _ => {
                 return Err(LateriteError {

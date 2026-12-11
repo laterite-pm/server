@@ -9,7 +9,6 @@ body:
         "task-list-compact": true,
         "task-list-show-checkboxes": true,
         "theme": "default",
-        "theme-variant": "light",
         "theme-dark-chrome": null
     }
 order: 4500

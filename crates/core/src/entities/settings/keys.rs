@@ -189,14 +189,6 @@ impl Setting for Theme {
     type Value = String;
 }
 
-/// User setting: name of the variant of the theme the user picked.
-pub struct ThemeVariant;
-
-impl Setting for ThemeVariant {
-    const KEY: &'static str = "theme-variant";
-    type Value = String;
-}
-
 /// User setting: whether the sidebar and topbar always use the dark variant.
 /// Unset follows the default of the theme.
 pub struct ThemeDarkChrome;
