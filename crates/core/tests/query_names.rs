@@ -87,12 +87,9 @@ async fn a_select_refuses_a_name_that_is_not_one() {
         refused_in_every_way_to_run(select, what).await;
     }
 
-    // `exists` leaves the other side of a union out altogether.
     let what = "column of the other side of a union";
     let other_side = Select::new("tasks", state).columns(["task_id", NOT_A_NAME]);
-    let union = tasks(state).union_all(other_side);
-    refused(union.fetch_all::<JsonRow>().await, what);
-    refused(union.fetch_one::<JsonRow>().await, what);
+    refused_in_every_way_to_run(tasks(state).union_all(other_side), what).await;
 }
 
 #[tokio::test]

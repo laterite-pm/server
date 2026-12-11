@@ -63,6 +63,9 @@ pub struct Select<'a> {
     collation: Option<String>,
     order_bys: Vec<OrderBy>,
     limit_val: Option<u32>,
+    // Tells a limit that was asked for from the default one, which a side of
+    // a union loses.
+    limit_set: bool,
     offset_val: Option<u32>,
     destinct: bool,
     for_update: bool,
@@ -136,6 +139,7 @@ impl<'a> Select<'a> {
             collation: None,
             order_bys: Vec::new(),
             limit_val: Some(10),
+            limit_set: false,
             offset_val: None,
             destinct: false,
             for_update: false,
@@ -479,6 +483,7 @@ impl<'a> Select<'a> {
     pub fn limit<I: Into<Option<u32>>>(mut self, limit: I) -> Self {
         if let Some(limit) = limit.into() {
             self.limit_val = Some(limit);
+            self.limit_set = true;
         }
         self
     }
@@ -504,8 +509,10 @@ impl<'a> Select<'a> {
     /// sides under its own name, and a side gets NULL for the columns it
     /// doesn't have. Filters apply to their own side; order, limit, offset
     /// and expressions of this select apply to the combined rows, so order
-    /// columns must be columns of either side. Joins and subqueries are not
-    /// supported on either side.
+    /// columns must be columns of either side. Running the query fails with
+    /// `invalid-union` when `other` has any of those four or a union of its
+    /// own, when this select is ordered with `order_bys` or `order_by_table`,
+    /// or when either side has a join or a subquery.
     pub fn union_all(mut self, other: Select<'a>) -> Self {
         self.union_all = Some(Box::new(other));
         self
@@ -533,21 +540,16 @@ impl<'a> Select<'a> {
         Ok(())
     }
 
-    fn build_query(&self) -> Result<QueryBuilder, LateriteError> {
-        self.ensure_names()?;
-
-        let Some(other) = &self.union_all else {
-            return self.build_select(1);
-        };
-
+    /// Refuses everything a union would otherwise leave out without a word.
+    fn ensure_union(&self, other: &Select<'a>) -> Result<(), LateriteError> {
         other.ensure_names()?;
 
-        let (Some(left_columns), Some(right_columns)) = (&self.columns, &other.columns) else {
+        if self.columns.is_none() || other.columns.is_none() {
             return Err(LateriteError {
                 message: "Both sides of a union need explicit columns".to_string(),
                 error: "invalid-union".to_string(),
             });
-        };
+        }
 
         if !self.joins.is_empty()
             || !other.joins.is_empty()
@@ -560,7 +562,50 @@ impl<'a> Select<'a> {
             });
         }
 
-        let mut combined_columns = left_columns.clone();
+        if !self.order_bys.is_empty() || self.order_by_table.is_some() {
+            return Err(LateriteError {
+                message: "A union is ordered with order_by only".to_string(),
+                error: "invalid-union".to_string(),
+            });
+        }
+
+        if other.limit_set
+            || other.offset_val.is_some()
+            || !other.order_by_cols.is_empty()
+            || !other.order_bys.is_empty()
+            || !other.expressions.is_empty()
+        {
+            return Err(LateriteError {
+                message: "Order, limit, offset and expressions belong on the first select of a union"
+                    .to_string(),
+                error: "invalid-union".to_string(),
+            });
+        }
+
+        if other.union_all.is_some() {
+            return Err(LateriteError {
+                message: "A union has two sides".to_string(),
+                error: "invalid-union".to_string(),
+            });
+        }
+
+        Ok(())
+    }
+
+    fn build_query(&self) -> Result<QueryBuilder, LateriteError> {
+        self.ensure_names()?;
+
+        let Some(other) = &self.union_all else {
+            return self.build_select(1);
+        };
+
+        self.ensure_union(other)?;
+
+        // ensure_union refused a side without columns
+        let left_columns = self.columns.as_deref().unwrap_or_default();
+        let right_columns = other.columns.as_deref().unwrap_or_default();
+
+        let mut combined_columns = left_columns.to_vec();
         for column in right_columns {
             if !combined_columns.contains(column) {
                 combined_columns.push(column.clone());
@@ -983,7 +1028,8 @@ impl<'a> Select<'a> {
         Ok(data)
     }
 
-    /// Checks if any rows exist matching the query conditions.
+    /// Checks if any rows exist matching the query conditions. For a union,
+    /// whether either side has such a row.
     ///
     /// # Examples
     ///
@@ -993,6 +1039,56 @@ impl<'a> Select<'a> {
     pub async fn exists(&self) -> Result<bool, LateriteError> {
         self.ensure_names()?;
 
+        let mut sides = vec![self];
+        if let Some(other) = &self.union_all {
+            self.ensure_union(other)?;
+            sides.push(other);
+        }
+
+        let mut param_index = 1i32;
+        let mut exists_parts = Vec::new();
+        for side in &sides {
+            exists_parts.push(side.build_exists(&mut param_index)?);
+        }
+        let sql = format!("SELECT {}", exists_parts.join(" OR "));
+
+        let mut query = sqlx::query_scalar::<_, bool>(&sql);
+
+        // Bind in the placeholder order of build_exists, one side after the other
+        for side in &sides {
+            for join in &side.joins {
+                for filter in &join.filters {
+                    for value in &filter.values {
+                        query = value.bind_scalar(query);
+                    }
+                }
+            }
+
+            for filter in &side.filters {
+                for value in &filter.values {
+                    query = value.bind_scalar(query);
+                }
+            }
+
+            for group in &side.filter_groups {
+                for filter in &group.filters {
+                    for value in &filter.values {
+                        query = value.bind_scalar(query);
+                    }
+                }
+            }
+        }
+
+        query
+            .fetch_one(&self.app_state.db_pool)
+            .await
+            .map_err(|e| LateriteError {
+                message: e.to_string(),
+                error: "postgres-fetch-error".to_string(),
+            })
+    }
+
+    fn build_exists(&self, param_index: &mut i32) -> Result<String, LateriteError> {
         let prefix = &self.app_state.config.database.table_prefix;
         let base_table = if self.table.starts_with(&format!("{prefix}_")) {
             self.table.to_string()
@@ -1009,30 +1105,31 @@ impl<'a> Select<'a> {
             base_table.clone()
         };
         let mut sql = if self.alias.is_some() {
-            format!("SELECT EXISTS (SELECT 1 FROM {} AS {}", base_table, base_table_ref)
+            format!("EXISTS (SELECT 1 FROM {} AS {}", base_table, base_table_ref)
         } else {
-            format!("SELECT EXISTS (SELECT 1 FROM {}", base_table)
+            format!("EXISTS (SELECT 1 FROM {}", base_table)
         };
-        let mut param_index = 1i32;
 
         for join in &self.joins {
             sql.push(' ');
-            sql.push_str(&join.build_join_sql(&base_table_ref, prefix, &mut param_index)?);
+            sql.push_str(&join.build_join_sql(&base_table_ref, prefix, param_index)?);
         }
 
-        // Build WHERE clause
-        if !self.filters.is_empty() || !self.filter_groups.is_empty() {
+        if !self.filters.is_empty()
+            || !self.filter_groups.is_empty()
+            || !self.filter_expressions.is_empty()
+        {
             sql.push_str(" WHERE ");
             let mut where_parts = Vec::new();
 
             for filter in &self.filters {
-                where_parts.push(filter.build_sql(&mut param_index, prefix)?);
+                where_parts.push(filter.build_sql(param_index, prefix)?);
             }
 
             for group in &self.filter_groups {
                 let mut group_parts = Vec::new();
                 for filter in &group.filters {
-                    group_parts.push(filter.build_sql(&mut param_index, prefix)?);
+                    group_parts.push(filter.build_sql(param_index, prefix)?);
                 }
                 if !group_parts.is_empty() {
                     where_parts.push(format!(
@@ -1042,42 +1139,16 @@ impl<'a> Select<'a> {
                 }
             }
 
+            for expression in &self.filter_expressions {
+                where_parts.push(format!("({expression})"));
+            }
+
             sql.push_str(&where_parts.join(" AND "));
         }
 
         sql.push(')');
 
-        let mut query = sqlx::query_scalar::<_, bool>(&sql);
-
-        for join in &self.joins {
-            for filter in &join.filters {
-                for value in &filter.values {
-                    query = value.bind_scalar(query);
-                }
-            }
-        }
-
-        for filter in &self.filters {
-            for value in &filter.values {
-                query = value.bind_scalar(query);
-            }
-        }
-
-        for group in &self.filter_groups {
-            for filter in &group.filters {
-                for value in &filter.values {
-                    query = value.bind_scalar(query);
-                }
-            }
-        }
-
-        query
-            .fetch_one(&self.app_state.db_pool)
-            .await
-            .map_err(|e| LateriteError {
-                message: e.to_string(),
-                error: "postgres-fetch-error".to_string(),
-            })
+        Ok(sql)
     }
 }
 
