@@ -29,6 +29,7 @@ pub fn user_router() -> Scope {
     web::scope("{user_id}")
         .service(query_user)
         .service(get_user_display)
+        .service(get_shared_with_user)
         .service(get_user_risk)
         .service(block_user)
         .service(unblock_user)
@@ -390,6 +391,20 @@ pub async fn get_user_display(
 
             HttpResponse::InternalServerError().json(e)
         }
+    })
+}
+
+#[get("shared")]
+pub async fn get_shared_with_user(
+    state: Data<AppState>,
+    req: HttpRequest,
+    path: web::Path<UserParams>,
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&state, &req)?;
+
+    Ok(match users::get_shared_with_user(&state, &user_id, &path.user_id).await {
+        Ok(shared) => HttpResponse::Ok().json(shared),
+        Err(e) => e.error_response(),
     })
 }
 

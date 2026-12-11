@@ -8,6 +8,7 @@ mod grant;
 mod name;
 mod permissions;
 mod roles;
+mod shared;
 mod update;
 mod user_data;
 mod utils;
@@ -26,6 +27,7 @@ pub use permissions::{
     ensure_permissions, get_user_permissions, has_permissions, ScopedPermission,
 };
 pub use roles::{get_user_roles, set_user_roles, UserRole, UserRoleRow};
+pub use shared::{get_shared_with_user, SharedWithUser};
 pub use update::update_user;
 pub use user_data::{user_data, User};
 pub use utils::{user_exists, user_id_by_email};
