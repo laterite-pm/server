@@ -2,7 +2,7 @@ $kind: http-request
 name: Update
 url: "{{host}}/api/internal/roles/:role_id/update"
 method: PUT
-description: Omit role_association_type or role_associated_id to leave it unchanged, send a value to set it, or null to clear it.
+description: Omit role_name or permissions to leave it unchanged. The association of a role can't be changed. A request that sends role_association_type or role_associated_id is refused.
 pathVariables:
   role_id: ""
 body:
@@ -10,8 +10,6 @@ body:
   content: |-
     {
       "role_name": "Editor",
-      "role_association_type": null,
-      "role_associated_id": null,
       "permissions": ["tasks:read", "tasks:update"]
     }
 order: 3000

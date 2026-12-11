@@ -12,6 +12,7 @@ use crate::{
     entities::activity::{ActivityLogEntity, CreateActivityLogData},
     entities::invites::InviteMeta,
     entities::notifications::NotificationType,
+    entities::users::has_permissions,
     utils::error::LateriteError,
     AppState,
 };
@@ -23,6 +24,8 @@ pub struct PendingInvite {
     invite_status: String,
     invite_expires: DateTime<Utc>,
     invite_meta: Option<serde_json::Value>,
+    #[serde(skip_serializing)]
+    invite_invited_by: Uuid,
 }
 
 #[derive(FromRow, Debug)]
@@ -42,6 +45,7 @@ pub async fn accept_invite(
             "invite_status",
             "invite_expires",
             "invite_meta",
+            "invite_invited_by",
         ])
         .filter(col("invite_id").eq(*invite_id))
         .filter(col("invite_user_id").eq(*user_id))
@@ -95,6 +99,37 @@ pub async fn accept_invite(
         None => InviteMeta::default(),
     };
 
+    // The sender may have lost these since the invite was sent. Not checked
+    // with ensure_permissions: that records a refusal against the sender, who
+    // is not the one asking
+    let mut sender_allowed = has_permissions(
+        invite.invite_invited_by,
+        &[project_id],
+        &["projects:manage-collaborators"],
+        state,
+    )
+    .await?;
+
+    if sender_allowed && !invite_meta.role_ids.is_empty() {
+        sender_allowed = has_permissions(
+            invite.invite_invited_by,
+            &[project_id],
+            &["users:grant-permissions"],
+            state,
+        )
+        .await?;
+    }
+
+    if !sender_allowed {
+        return Err(LateriteError {
+            message: format!(
+                "Invite with ID '{}' is no longer valid, its sender may no longer send it",
+                invite_id
+            ),
+            error: "invite-revoked".to_string(),
+        });
+    }
+
     // Roles deleted since the invite was sent are skipped
     let roles = if invite_meta.role_ids.is_empty() {
         Vec::new()
@@ -102,6 +137,7 @@ pub async fn accept_invite(
         Select::new("roles", state)
             .columns(["role_id"])
             .filter(col("role_id").in_values(&invite_meta.role_ids))
+            .limit(invite_meta.role_ids.len() as u32)
             .fetch_all::<RoleIdRow>()
             .await?
     };

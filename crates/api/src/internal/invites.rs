@@ -59,9 +59,11 @@ pub async fn create_invites(
             HttpResponse::Ok().json(json!({"invite_ids": v}))
         }
         Err(e) => match e.error.as_str() {
-            "user-not-found" => HttpResponse::NotFound().json(e),
-            "duplicate-association" => HttpResponse::Conflict().json(e),
-            "foreign-key-violation" => HttpResponse::UnprocessableEntity().json(e),
+            "user-not-found" | "role-not-found" => HttpResponse::NotFound().json(e),
+            "duplicate-association" | "already-collaborator" => HttpResponse::Conflict().json(e),
+            "foreign-key-violation" | "unsupported-invite-type" | "role-not-applicable" => {
+                HttpResponse::UnprocessableEntity().json(e)
+            }
             _ => HttpResponse::InternalServerError().json(e),
         },
     })
@@ -85,7 +87,7 @@ pub async fn accept_invite(
         Err(e) => match e.error.as_str() {
             "invite-not-found" => HttpResponse::NotFound().json(e),
             "invite-not-pending" | "duplicate-association" => HttpResponse::Conflict().json(e),
-            "invite-expired" => HttpResponse::Gone().json(e),
+            "invite-expired" | "invite-revoked" => HttpResponse::Gone().json(e),
             "unsupported-invite-type" => HttpResponse::UnprocessableEntity().json(e),
             _ => HttpResponse::InternalServerError().json(e),
         },
