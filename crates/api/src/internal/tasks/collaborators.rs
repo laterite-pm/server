@@ -4,7 +4,7 @@
 use crate::error::{ErrorResponse, LateriteApiError};
 use crate::web_auth::get_user_id;
 use actix_web::{
-    get, post,
+    delete, get, post,
     web::{self, Data},
     HttpRequest, HttpResponse, Scope,
 };
@@ -28,6 +28,7 @@ pub fn task_collaborators_router() -> Scope {
     web::scope("collaborators")
         .service(get_task_collaborators)
         .service(create_task_collaborators)
+        .service(delete_task_collaborators)
 }
 
 #[derive(Deserialize)]
@@ -139,6 +140,41 @@ pub async fn create_task_collaborators(
         Err(e) => {
             if e.error == "task-not-found" {
                 return Ok(HttpResponse::NotFound().json(e));
+            }
+
+            e.error_response()
+        }
+    })
+}
+
+#[derive(Deserialize)]
+struct DeleteTaskCollaboratorsParams {
+    task_id: Uuid,
+}
+
+#[derive(Deserialize)]
+struct DeleteTaskCollaboratorsData {
+    user_ids: Vec<Uuid>,
+}
+
+#[delete("")]
+pub async fn delete_task_collaborators(
+    app_data: Data<AppState>,
+    req: HttpRequest,
+    body: web::Json<DeleteTaskCollaboratorsData>,
+    path: web::Path<DeleteTaskCollaboratorsParams>,
+) -> Result<HttpResponse, LateriteApiError> {
+    let user_id = get_user_id(&app_data, &req)?;
+
+    Ok(match tasks::delete_task_collaborators(&app_data, &path.task_id, &user_id, &body.user_ids).await {
+        Ok(()) => HttpResponse::NoContent().finish(),
+        Err(e) => {
+            if e.error == "task-not-found" {
+                return Ok(HttpResponse::NotFound().json(e));
+            }
+
+            if e.error == "collaborator-is-assignee" {
+                return Ok(HttpResponse::Conflict().json(e));
             }
 
             e.error_response()
