@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use chrono::Utc;
 use serde_json::Value;
 use sqlx::Row;
-use tokio::time::sleep;
+use tokio::time::{sleep, timeout};
 use uuid::Uuid;
 
 use crate::config::QueueBackend;
@@ -17,6 +17,12 @@ use crate::AppState;
 
 use super::handle::handle_job;
 use super::job::{Job, Queue, QUEUES};
+
+/// A job is stopped at the job timeout, so one still running this long after
+/// it has lost its worker, to a restart of the server for one.
+const ABANDONED_AFTER_TIMEOUT_SECS: i64 = 300;
+
+const RELEASE_ABANDONED_EVERY: Duration = Duration::from_secs(60);
 
 fn interval(state: &AppState) -> Duration {
     Duration::from_millis(state.config.queue.poll_interval_ms)
@@ -46,11 +52,33 @@ pub fn spawn(state: Arc<AppState>) {
 
 async fn run_loop(state: Arc<AppState>, queue: Queue) {
     let interval = interval(&state);
+    let mut released_at: Option<Instant> = None;
 
     loop {
+        if released_at.map_or(true, |at| at.elapsed() >= RELEASE_ABANDONED_EVERY) {
+            if let Err(e) = release_abandoned(&state, queue).await {
+                log::error!(
+                    "Failed to release abandoned jobs ({}): {}",
+                    queue.name(),
+                    e
+                );
+            }
+            released_at = Some(Instant::now());
+        }
+
         match claim_next(&state, queue).await {
             Ok(Some(claimed)) => {
-                let result = handle_job(&state, claimed.job.clone()).await;
+                let job_timeout = Duration::from_secs(state.config.queue.job_timeout_secs);
+                let result = match timeout(job_timeout, handle_job(&state, claimed.job.clone())).await {
+                    Ok(result) => result,
+                    Err(_) => Err(LateriteError {
+                        message: format!(
+                            "The job was stopped after running for {} seconds",
+                            job_timeout.as_secs()
+                        ),
+                        error: "job-timeout".to_string(),
+                    }),
+                };
                 if let Err(e) = finalize(&state, &claimed, result, queue).await {
                     log::error!("Failed to finalize job {}: {}", claimed.job_id, e);
                 }
@@ -64,6 +92,38 @@ async fn run_loop(state: Arc<AppState>, queue: Queue) {
             }
         }
     }
+}
+
+/// Gives the jobs of this queue that lost their worker another attempt, or
+/// fails them when they have none left.
+async fn release_abandoned(state: &AppState, queue: Queue) -> Result<(), LateriteError> {
+    let kinds: Vec<String> = queue.kinds().iter().map(|k| k.to_string()).collect();
+    let job_timeout_secs = i64::try_from(state.config.queue.job_timeout_secs).unwrap_or(i64::MAX);
+    let started_before = Utc::now()
+        - chrono::Duration::seconds(job_timeout_secs.saturating_add(ABANDONED_AFTER_TIMEOUT_SECS));
+    let message = "abandoned: The worker stopped while the job was running".to_string();
+
+    Update::new("jobs", state)
+        .set("job_status", "failed".to_string())
+        .set("job_completed_at", Utc::now())
+        .set("job_last_error", message.clone())
+        .filter(col("job_status").eq("running"))
+        .filter(col("job_started_at").lt(started_before))
+        .filter(col("job_kind").in_values(&kinds))
+        .filter(col("job_attempts").gte_col("job_max_attempts"))
+        .execute()
+        .await?;
+
+    Update::new("jobs", state)
+        .set("job_status", "pending".to_string())
+        .set("job_last_error", message)
+        .filter(col("job_status").eq("running"))
+        .filter(col("job_started_at").lt(started_before))
+        .filter(col("job_kind").in_values(&kinds))
+        .execute()
+        .await?;
+
+    Ok(())
 }
 
 #[derive(Debug, Clone)]
@@ -106,6 +166,26 @@ async fn claim_next(state: &AppState, queue: Queue) -> Result<Option<ClaimedJob>
     let attempts: i32 = row.try_get("job_attempts")?;
     let max_attempts: i32 = row.try_get("job_max_attempts")?;
 
+    let job = match Job::from_kind_and_payload(&kind, payload) {
+        Ok(job) => job,
+        Err(e) => {
+            let message = format!("{}: {}", e.error, e.message);
+            log::error!("Job {} can't be read: {}", job_id, message);
+
+            // Not retried: the payload will read no better the next time
+            Update::new("jobs", state)
+                .set("job_status", "failed".to_string())
+                .set("job_completed_at", Utc::now())
+                .set("job_last_error", message)
+                .filter(col("job_id").eq(job_id))
+                .execute_with(&mut *tx)
+                .await?;
+
+            tx.commit().await?;
+            return Ok(None);
+        }
+    };
+
     Update::new("jobs", state)
         .set("job_status", "running".to_string())
         .set("job_started_at", Utc::now())
@@ -116,7 +196,6 @@ async fn claim_next(state: &AppState, queue: Queue) -> Result<Option<ClaimedJob>
 
     tx.commit().await?;
 
-    let job = Job::from_kind_and_payload(&kind, payload)?;
     Ok(Some(ClaimedJob {
         job_id,
         job,

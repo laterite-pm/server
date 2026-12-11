@@ -80,3 +80,68 @@ impl Job {
         serde_json::from_value(Value::Object(obj)).map_err(LateriteError::from)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn one_of_each() -> Vec<Job> {
+        vec![
+            Job::Noop,
+            Job::ProcessImage {
+                file_id: Uuid::new_v4(),
+                associated_id: None,
+            },
+            Job::ProcessImage {
+                file_id: Uuid::new_v4(),
+                associated_id: Some(Uuid::new_v4()),
+            },
+            Job::DispatchNotification {
+                user_id: Uuid::new_v4(),
+                delivery_id: Uuid::new_v4(),
+            },
+            Job::FetchProviderPicture {
+                user_id: Uuid::new_v4(),
+                provider: "google".to_string(),
+                url: Some("https://example.test/picture.png".to_string()),
+            },
+        ]
+    }
+
+    #[test]
+    fn a_job_reads_back_from_the_kind_and_payload_it_is_stored_as() {
+        for job in one_of_each() {
+            let stored = Job::from_kind_and_payload(job.kind(), job.payload().unwrap()).unwrap();
+
+            assert_eq!(
+                serde_json::to_value(&stored).unwrap(),
+                serde_json::to_value(&job).unwrap()
+            );
+        }
+    }
+
+    #[test]
+    fn every_kind_of_job_is_claimed_by_exactly_one_queue() {
+        for job in one_of_each() {
+            let claiming = QUEUES
+                .iter()
+                .filter(|queue| queue.kinds().contains(&job.kind()))
+                .count();
+
+            assert_eq!(claiming, 1, "{}", job.kind());
+        }
+    }
+
+    #[test]
+    fn a_kind_or_a_payload_that_is_not_a_job_does_not_read() {
+        let payload = serde_json::json!({ "file_id": Uuid::new_v4() });
+
+        assert!(Job::from_kind_and_payload("unknown", payload).is_err());
+        assert!(Job::from_kind_and_payload("process-image", Value::Null).is_err());
+        assert!(Job::from_kind_and_payload(
+            "process-image",
+            serde_json::json!({ "file_id": "not an id" })
+        )
+        .is_err());
+    }
+}

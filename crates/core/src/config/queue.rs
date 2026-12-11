@@ -16,6 +16,8 @@ pub struct ConfigQueue {
     pub backend: QueueBackend,
     pub poll_interval_ms: u64,
     pub max_attempts: i32,
+    /// A job still running after this long is stopped and counts as a failed attempt.
+    pub job_timeout_secs: u64,
     pub redis_url: Option<String>,
 }
 
@@ -25,6 +27,7 @@ impl Default for ConfigQueue {
             backend: QueueBackend::Postgres,
             poll_interval_ms: 1000,
             max_attempts: 3,
+            job_timeout_secs: 600,
             redis_url: None,
         }
     }

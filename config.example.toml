@@ -111,6 +111,8 @@ backend = "postgres"
 poll_interval_ms = 1000
 # Tries before a job is marked as failed.
 max_attempts = 3
+# A job still running after this long is stopped and counts as a failed try.
+job_timeout_secs = 600
 # redis_url = "redis://localhost:6379"
 
 [projects]
