@@ -15,10 +15,7 @@ use crate::{
 
 use super::images::insert_media_variant;
 
-/// Label for the kept original upload.
 pub const ORIGINAL_VARIANT_LABEL: &str = "original";
-
-/// Label for an original upload that the worker should delete after processing.
 pub const PROCESSING_TEMP_VARIANT_LABEL: &str = "processing-temp";
 
 #[derive(FromRow, Debug, Clone)]
@@ -34,7 +31,6 @@ struct MediaStateRow {
     media_blurhash: Option<String>,
 }
 
-/// Idempotent: a populated `media_blurhash` is treated as "already done".
 pub async fn process_uploaded_image_job(
     state: &AppState,
     file_id: Uuid,
@@ -56,7 +52,12 @@ pub async fn process_uploaded_image_job(
             error: "image-read-error".to_string(),
         })?;
 
-    let processed = process_image(&bytes)?;
+    let processed = tokio::task::spawn_blocking(move || process_image(&bytes))
+        .await
+        .map_err(|e| LateriteError {
+            message: format!("Image processing task failed: {e}"),
+            error: "image-task-failed".to_string(),
+        })??;
 
     let mut stored_variants = Vec::with_capacity(processed.variants.len());
     for variant in &processed.variants {
@@ -130,7 +131,6 @@ pub async fn process_uploaded_image_job(
     tx.commit().await?;
 
     if is_temp_source {
-        // Best-effort: DB is already consistent, a leaked blob just wastes disk.
         if let Err(e) = state.storage.delete(&source.variant_hash).await {
             log::warn!(
                 "Failed to remove processing-temp blob {}: {}",
