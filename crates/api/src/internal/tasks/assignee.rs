@@ -39,11 +39,12 @@ struct AssigneeQuery {
 #[post("query")]
 pub async fn query_task_assignee(
     state: Data<AppState>,
-    // Maybe use later for user that only have permissions to see their own projects
-    _user_id: UserId,
+    user_id: UserId,
     body: web::Json<AssigneeQuery>,
     path: web::Path<QueryTaskCollaboratorsParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
+    tasks::ensure_task_access(&state, Some(path.task_id), *user_id).await?;
+
     let columns = body.columns.checked(UserProfiles::COLUMNS)?;
 
     Ok(match Select::new("users", &state)

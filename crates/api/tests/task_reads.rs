@@ -6,6 +6,7 @@ mod common;
 use actix_web::http::StatusCode;
 use common::Api;
 use laterite_core::database::query::Insert;
+use serde_json::json;
 use uuid::Uuid;
 
 fn task_ids(response: &serde_json::Value) -> Vec<String> {
@@ -66,6 +67,72 @@ async fn listing_tasks_for_another_user_or_an_inaccessible_resource_is_refused()
         .await;
     assert_eq!(status, StatusCode::OK, "{own_tasks}");
     assert_eq!(task_ids(&own_tasks), vec![owned_task.to_string()]);
+}
+
+#[actix_web::test]
+async fn reading_the_assignee_of_a_task_requires_access_to_that_task() {
+    let api = Api::new().await;
+    let project = api.app.project().await;
+    let task = api.app.task_in(project).await;
+    let subtask = api.app.task("Subtask", api.app.user().await).await;
+    api.app.associate(subtask, task, "task", None, None).await;
+
+    let assignee = api.app.user().await;
+    api.app
+        .associate(task, assignee, "assignee", None, None)
+        .await;
+
+    let assignee_of = |task: Uuid| format!("/internal/tasks/{task}/assignee/query");
+    let body = json!({ "columns": ["user_id"] });
+
+    let outsider = api.app.user().await;
+    let outsider_token = api.token(outsider).await;
+
+    // Collaborating on the subtask gives no access to the task above it.
+    let subtask_only = api.app.user().await;
+    api.app
+        .associate(subtask, subtask_only, "user", None, None)
+        .await;
+    let subtask_only_token = api.token(subtask_only).await;
+
+    let reader_role = api
+        .app
+        .role("Reader", Some("project"), None, &["tasks:read"])
+        .await;
+    let reader = api.app.member(project, reader_role).await;
+    let reader_token = api.token(reader).await;
+
+    // Collaborating on the task reaches its subtasks.
+    let collaborator = api.app.user().await;
+    api.app
+        .associate(task, collaborator, "user", None, None)
+        .await;
+    let collaborator_token = api.token(collaborator).await;
+
+    for token in [&outsider_token, &subtask_only_token] {
+        let (status, refused) = api.post(token, &assignee_of(task), body.clone()).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
+        assert_eq!(refused["error"], "insufficient-permissions");
+    }
+
+    // The outsider learns nothing about the subtask either: no access comes
+    // before "it has no assignee".
+    let (status, refused) = api
+        .post(&outsider_token, &assignee_of(subtask), body.clone())
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
+
+    for token in [&reader_token, &collaborator_token] {
+        let (status, user) = api.post(token, &assignee_of(task), body.clone()).await;
+        assert_eq!(status, StatusCode::OK, "{user}");
+        assert_eq!(user["user_id"], json!(assignee));
+    }
+
+    let (status, none) = api
+        .post(&collaborator_token, &assignee_of(subtask), body)
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{none}");
+    assert_eq!(none["error"], "assignee-not-found");
 }
 
 #[actix_web::test]
