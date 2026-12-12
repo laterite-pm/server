@@ -20,8 +20,8 @@ use laterite_core::{
 };
 
 use super::{
-    grouped_tasks, parse_group_id, project_association, GroupPath, GroupsQuery,
-    TaskAssociationType, TasksQuery,
+    ensure_group_access, grouped_tasks, parse_group_id, project_association, GroupPath,
+    GroupsQuery, TaskAssociationType, TasksQuery,
 };
 
 const STATUS_COLUMNS: [&str; 5] = [
@@ -46,6 +46,8 @@ pub async fn get_tasks_by_status(
     query: web::Query<GroupsQuery>,
 ) -> Result<HttpResponse, LateriteApiError> {
     let user_id = get_user_id(&state, &req)?;
+
+    ensure_group_access(&state, &path.association_type, path.associated_id, user_id).await?;
 
     let search = query.search_pattern();
     let mut groups = match path.association_type {
@@ -170,10 +172,9 @@ pub async fn get_additional_status_tasks(
 ) -> Result<HttpResponse, LateriteApiError> {
     let user_id = get_user_id(&state, &req)?;
 
-    let status_id = match parse_group_id(&path.status_id, "status") {
-        Ok(id) => id,
-        Err(e) => return Ok(e),
-    };
+    ensure_group_access(&state, &path.association_type, path.associated_id, user_id).await?;
+
+    let status_id = parse_group_id(&path.status_id, "status")?;
 
     let tasks = match query
         .page(&state, status_tasks(

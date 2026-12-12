@@ -1,11 +1,17 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use actix_web::{web, HttpResponse, Scope};
+use actix_web::{http::StatusCode, web, Scope};
 use serde::Deserialize;
 use uuid::Uuid;
 
-use laterite_core::utils::error::LateriteError;
+use crate::error::LateriteApiError;
+use laterite_core::{
+    entities::projects::ensure_project_access,
+    risk::{RiskEvent, RiskEventType},
+    utils::error::LateriteError,
+    AppState,
+};
 
 mod query;
 mod select;
@@ -88,17 +94,52 @@ impl TaskAssociationType {
     }
 }
 
+/// Ensures the caller may read grouped task lists for `(association_type, associated_id)`.
+async fn ensure_group_access(
+    state: &AppState,
+    association_type: &TaskAssociationType,
+    associated_id: Uuid,
+    user_id: Uuid,
+) -> Result<(), LateriteError> {
+    match association_type {
+        TaskAssociationType::Project => ensure_project_access(state, associated_id, user_id).await,
+        TaskAssociationType::Assignee => {
+            if associated_id == user_id {
+                return Ok(());
+            }
+
+            RiskEvent {
+                event_type: RiskEventType::AccessDenied,
+                user_id: Some(user_id),
+                ip: None,
+                resource_id: Some(associated_id),
+                meta: None,
+            }
+            .record(state)
+            .await;
+
+            Err(LateriteError {
+                message: "You do not have permission to access this resource".to_string(),
+                error: "insufficient-permissions".to_string(),
+            })
+        }
+    }
+}
+
 /// A group id from a path: a uuid, or [`NO_GROUP`] for the id-less group.
 /// Anything else is a 400 naming `kind` ("status", "user", "option").
-fn parse_group_id(raw: &str, kind: &str) -> Result<Option<Uuid>, HttpResponse> {
+fn parse_group_id(raw: &str, kind: &str) -> Result<Option<Uuid>, LateriteApiError> {
     if raw == NO_GROUP {
         return Ok(None);
     }
 
     Uuid::parse_str(raw).map(Some).map_err(|_| {
-        HttpResponse::BadRequest().json(LateriteError {
-            message: format!("'{raw}' is not a {kind} id, nor '{NO_GROUP}'"),
-            error: format!("invalid-{kind}-id"),
-        })
+        LateriteApiError::with_status(
+            StatusCode::BAD_REQUEST,
+            LateriteError {
+                message: format!("'{raw}' is not a {kind} id, nor '{NO_GROUP}'"),
+                error: format!("invalid-{kind}-id"),
+            },
+        )
     })
 }

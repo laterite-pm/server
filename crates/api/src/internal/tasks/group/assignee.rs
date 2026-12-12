@@ -21,8 +21,8 @@ use laterite_core::{
 };
 
 use super::{
-    grouped_tasks, parse_group_id, GroupPath, GroupsQuery, TaskAssociationType, TasksQuery,
-    USER_COLUMNS,
+    ensure_group_access, grouped_tasks, parse_group_id, GroupPath, GroupsQuery,
+    TaskAssociationType, TasksQuery, USER_COLUMNS,
 };
 
 /// The tasks of a project or assignee grouped by the user they are assigned to,
@@ -39,6 +39,8 @@ pub async fn get_tasks_by_assignee(
     query: web::Query<GroupsQuery>,
 ) -> Result<HttpResponse, LateriteApiError> {
     let viewer_id = get_user_id(&state, &req)?;
+
+    ensure_group_access(&state, &path.association_type, path.associated_id, viewer_id).await?;
 
     let search = query.search_pattern();
     let mut groups = match path.association_type {
@@ -177,10 +179,9 @@ pub async fn get_additional_assignee_tasks(
 ) -> Result<HttpResponse, LateriteApiError> {
     let viewer_id = get_user_id(&state, &req)?;
 
-    let user_id = match parse_group_id(&path.user_id, "user") {
-        Ok(id) => id,
-        Err(e) => return Ok(e),
-    };
+    ensure_group_access(&state, &path.association_type, path.associated_id, viewer_id).await?;
+
+    let user_id = parse_group_id(&path.user_id, "user")?;
 
     let tasks = match query
         .page(&state, assignee_tasks(

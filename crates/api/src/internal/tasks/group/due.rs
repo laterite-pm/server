@@ -17,7 +17,7 @@ use uuid::Uuid;
 use laterite_core::{entities::tasks::DueBucket, AppState};
 
 use super::{
-    grouped_tasks,
+    ensure_group_access, grouped_tasks,
     utils::{date_bucket_filter, date_buckets},
     GroupPath, GroupsQuery, TaskAssociationType, TasksQuery,
 };
@@ -36,6 +36,8 @@ pub async fn get_tasks_by_due(
     query: web::Query<GroupsQuery>,
 ) -> Result<HttpResponse, LateriteApiError> {
     let user_id = get_user_id(&state, &req)?;
+
+    ensure_group_access(&state, &path.association_type, path.associated_id, user_id).await?;
 
     let search = query.search_pattern();
     let mut groups = Vec::new();
@@ -93,6 +95,8 @@ pub async fn get_additional_due_tasks(
     query: web::Query<TasksQuery>,
 ) -> Result<HttpResponse, LateriteApiError> {
     let user_id = get_user_id(&state, &req)?;
+
+    ensure_group_access(&state, &path.association_type, path.associated_id, user_id).await?;
 
     let mut group = match date_buckets(Utc::now())
         .into_iter()

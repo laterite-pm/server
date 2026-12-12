@@ -20,7 +20,9 @@ use laterite_core::{
     AppState,
 };
 
-use super::{grouped_tasks, GroupPath, GroupsQuery, TaskAssociationType, TasksQuery};
+use super::{
+    ensure_group_access, grouped_tasks, GroupPath, GroupsQuery, TaskAssociationType, TasksQuery,
+};
 
 const SECTION_COLUMNS: [&str; 4] = [
     "section_id",
@@ -37,6 +39,8 @@ pub async fn get_tasks_by_section(
     query: web::Query<GroupsQuery>,
 ) -> Result<HttpResponse, LateriteApiError> {
     let user_id = get_user_id(&state, &req)?;
+
+    ensure_group_access(&state, &path.association_type, path.associated_id, user_id).await?;
 
     let mut sections = match Select::new("task_sections", &state)
         .columns(SECTION_COLUMNS)
@@ -116,6 +120,8 @@ pub async fn get_additional_section_tasks(
     query: web::Query<TasksQuery>,
 ) -> Result<HttpResponse, LateriteApiError> {
     let user_id = get_user_id(&state, &req)?;
+
+    ensure_group_access(&state, &path.association_type, path.associated_id, user_id).await?;
 
     let tasks = match query
         .page(&state, section_tasks(

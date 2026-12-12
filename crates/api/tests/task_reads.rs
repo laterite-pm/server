@@ -5,6 +5,7 @@ mod common;
 
 use actix_web::http::StatusCode;
 use common::Api;
+use laterite_core::database::query::Insert;
 use uuid::Uuid;
 
 fn task_ids(response: &serde_json::Value) -> Vec<String> {
@@ -101,4 +102,76 @@ async fn a_project_collaborator_without_tasks_read_only_sees_tasks_they_collabor
     let mut expected = vec![visible_task.to_string(), hidden_task.to_string()];
     expected.sort();
     assert_eq!(task_ids(&reader_tasks), expected);
+}
+
+#[actix_web::test]
+async fn grouped_task_list_routes_refuse_outsiders_and_allow_authorized_callers() {
+    let api = Api::new().await;
+    let project = api.app.project().await;
+    let section = api.app.section(project, "Backlog").await;
+    let field_id = Insert::new("fields", &api.app.state)
+        .set("field_name", "Priority")
+        .set("field_type", "select")
+        .set("field_association_type", "project")
+        .set("field_associated_id", project)
+        .returning("field_id")
+        .fetch_one::<(Uuid,)>()
+        .await
+        .unwrap()
+        .0;
+
+    let owner = api.app.user().await;
+    let owner_section = api.app.section(owner, "Inbox").await;
+    let owner_token = api.token(owner).await;
+
+    let outsider = api.app.user().await;
+    api.app.grant(outsider, "fields:read", None).await;
+    let outsider_token = api.token(outsider).await;
+
+    let member = api.app.user().await;
+    api.app.collaborator(project, member).await;
+    api.app.grant(member, "fields:read", Some(project)).await;
+    let member_token = api.token(member).await;
+
+    let project_routes = [
+        format!("/internal/tasks/group/section/associated/project/{project}"),
+        format!("/internal/tasks/group/section/associated/project/{project}/{section}"),
+        format!("/internal/tasks/group/status/associated/project/{project}"),
+        format!("/internal/tasks/group/status/associated/project/{project}/none"),
+        format!("/internal/tasks/group/due/associated/project/{project}"),
+        format!("/internal/tasks/group/due/associated/project/{project}/overdue"),
+        format!("/internal/tasks/group/assignee/associated/project/{project}"),
+        format!("/internal/tasks/group/assignee/associated/project/{project}/none"),
+        format!("/internal/tasks/group/field/{field_id}/associated/project/{project}"),
+        format!("/internal/tasks/group/field/{field_id}/associated/project/{project}/none"),
+    ];
+
+    for uri in &project_routes {
+        let (status, refused) = api.get(&outsider_token, uri).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{uri}: {refused}");
+        assert_eq!(refused["error"], "insufficient-permissions", "{uri}");
+
+        let (status, answer) = api.get(&member_token, uri).await;
+        assert_eq!(status, StatusCode::OK, "{uri}: {answer}");
+    }
+
+    let assignee_routes = [
+        format!("/internal/tasks/group/section/associated/assignee/{owner}"),
+        format!("/internal/tasks/group/section/associated/assignee/{owner}/{owner_section}"),
+        format!("/internal/tasks/group/status/associated/assignee/{owner}"),
+        format!("/internal/tasks/group/status/associated/assignee/{owner}/none"),
+        format!("/internal/tasks/group/due/associated/assignee/{owner}"),
+        format!("/internal/tasks/group/due/associated/assignee/{owner}/overdue"),
+        format!("/internal/tasks/group/assignee/associated/assignee/{owner}"),
+        format!("/internal/tasks/group/assignee/associated/assignee/{owner}/{owner}"),
+    ];
+
+    for uri in &assignee_routes {
+        let (status, refused) = api.get(&outsider_token, uri).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{uri}: {refused}");
+        assert_eq!(refused["error"], "insufficient-permissions", "{uri}");
+
+        let (status, answer) = api.get(&owner_token, uri).await;
+        assert_eq!(status, StatusCode::OK, "{uri}: {answer}");
+    }
 }

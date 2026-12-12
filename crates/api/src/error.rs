@@ -43,6 +43,13 @@ impl LateriteApiError {
             status: Some(StatusCode::UNAUTHORIZED),
         }
     }
+
+    pub fn with_status(status: StatusCode, error: LateriteError) -> Self {
+        LateriteApiError {
+            error,
+            status: Some(status),
+        }
+    }
 }
 
 impl From<LateriteError> for LateriteApiError {

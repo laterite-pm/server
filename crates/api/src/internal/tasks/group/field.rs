@@ -5,6 +5,7 @@ use crate::error::{ErrorResponse, LateriteApiError};
 use crate::web_auth::get_user_id;
 use actix_web::{
     get,
+    http::StatusCode,
     web::{self, Data},
     HttpRequest, HttpResponse,
 };
@@ -26,7 +27,7 @@ use laterite_core::{
 };
 
 use super::{
-    grouped_tasks, parse_group_id,
+    ensure_group_access, grouped_tasks, parse_group_id,
     utils::{date_bucket_filter, date_buckets},
     GroupsQuery, TaskAssociationType, TasksQuery,
 };
@@ -57,11 +58,7 @@ pub async fn get_tasks_by_field(
     query: web::Query<GroupsQuery>,
 ) -> Result<HttpResponse, LateriteApiError> {
     let user_id = get_user_id(&state, &req)?;
-
-    let field = match groupable_field(&state, &user_id, &path).await {
-        Ok(t) => t,
-        Err(e) => return Ok(e),
-    };
+    let field = groupable_field(&state, &user_id, &path).await?;
 
     let search = query.search_pattern();
 
@@ -177,10 +174,7 @@ pub async fn get_additional_field_tasks(
         associated_id: path.associated_id,
     };
 
-    let field = match groupable_field(&state, &user_id, &path).await {
-        Ok(t) => t,
-        Err(e) => return Ok(e),
-    };
+    let field = groupable_field(&state, &user_id, &path).await?;
 
     let search = query.search_pattern();
 
@@ -219,10 +213,7 @@ pub async fn get_additional_field_tasks(
         return Ok(HttpResponse::Ok().json(group));
     }
 
-    let option_id = match parse_group_id(&group_id, "option") {
-        Ok(id) => id,
-        Err(e) => return Ok(e),
-    };
+    let option_id = parse_group_id(&group_id, "option")?;
 
     let tasks = match query
         .page(
@@ -262,36 +253,39 @@ async fn groupable_field(
     state: &AppState,
     user_id: &Uuid,
     path: &FieldGroupPath,
-) -> Result<Field, HttpResponse> {
+) -> Result<Field, LateriteApiError> {
     if !matches!(path.association_type, TaskAssociationType::Project) {
-        return Err(HttpResponse::BadRequest().json(LateriteError {
-            message: "Tasks can only be grouped by a field within a project".to_string(),
-            error: "field-grouping-requires-project".to_string(),
-        }));
+        return Err(LateriteApiError::with_status(
+            StatusCode::BAD_REQUEST,
+            LateriteError {
+                message: "Tasks can only be grouped by a field within a project".to_string(),
+                error: "field-grouping-requires-project".to_string(),
+            },
+        ));
     }
 
-    ensure_permissions(*user_id, &[path.associated_id], &["fields:read"], state)
-        .await
-        .map_err(|e| e.error_response())?;
+    ensure_group_access(state, &path.association_type, path.associated_id, *user_id).await?;
+    ensure_permissions(*user_id, &[path.associated_id], &["fields:read"], state).await?;
 
-    let field = get_field(state, &path.field_id, "project", &[path.associated_id])
-        .await
-        .map_err(|e| {
-            if e.error == "field-not-found" {
-                return HttpResponse::NotFound().json(e);
-            }
-
-            e.error_response()
-        })?;
+    let field = match get_field(state, &path.field_id, "project", &[path.associated_id]).await {
+        Ok(field) => field,
+        Err(e) if e.error == "field-not-found" => {
+            return Err(LateriteApiError::with_status(StatusCode::NOT_FOUND, e));
+        }
+        Err(e) => return Err(e.into()),
+    };
 
     if !field.field_type.has_options() && field.field_type != FieldType::Date {
-        return Err(HttpResponse::BadRequest().json(LateriteError {
-            message: format!(
-                "Tasks can't be grouped by a {} field, only by a select, tags or date field",
-                field.field_type.as_str()
-            ),
-            error: "field-not-groupable".to_string(),
-        }));
+        return Err(LateriteApiError::with_status(
+            StatusCode::BAD_REQUEST,
+            LateriteError {
+                message: format!(
+                    "Tasks can't be grouped by a {} field, only by a select, tags or date field",
+                    field.field_type.as_str()
+                ),
+                error: "field-not-groupable".to_string(),
+            },
+        ));
     }
 
     Ok(field)
