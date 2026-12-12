@@ -64,7 +64,7 @@ pub async fn create_invites(
             "foreign-key-violation" | "unsupported-invite-type" | "role-not-applicable" => {
                 HttpResponse::UnprocessableEntity().json(e)
             }
-            _ => HttpResponse::InternalServerError().json(e),
+            _ => e.error_response(),
         },
     })
 }

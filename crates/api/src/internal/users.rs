@@ -290,7 +290,7 @@ pub async fn grant_permissions(
         Err(e) => match e.error.as_str() {
             "user-not-found" => HttpResponse::NotFound().json(e),
             "unknown-permission" => HttpResponse::BadRequest().json(e),
-            _ => HttpResponse::InternalServerError().json(e),
+            _ => e.error_response(),
         },
     })
 }
@@ -318,7 +318,7 @@ pub async fn revoke_permissions(
         Err(e) => match e.error.as_str() {
             "user-not-found" => HttpResponse::NotFound().json(e),
             "unknown-permission" => HttpResponse::BadRequest().json(e),
-            _ => HttpResponse::InternalServerError().json(e),
+            _ => e.error_response(),
         },
     })
 }

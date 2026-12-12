@@ -110,6 +110,7 @@ async fn routes(api: &Api) -> Vec<Route> {
     let project = app.project().await;
     let user = app.user().await;
     let to_block = app.user().await;
+    let invited = app.user().await;
     let blocked = user_with_status(api, "blocked").await;
     let pending = user_with_status(api, "pending").await;
     let editor = app.role("Editor", None, None, &["tasks:read"]).await;
@@ -246,6 +247,38 @@ async fn routes(api: &Api) -> Vec<Route> {
             format!("/internal/users/{pending}/approve"),
             &["users:create"],
         ),
+        Route {
+            body: Body::Json(json!([{ "permission": "tasks:read" }])),
+            ..Route::new(
+                "permissions granted to a user",
+                Method::POST,
+                format!("/internal/users/{user}/permissions/grant"),
+                &["users:grant-permissions"],
+            )
+        },
+        Route {
+            body: Body::Json(json!([{ "permission": "tasks:read" }])),
+            ..Route::new(
+                "permissions revoked from a user",
+                Method::POST,
+                format!("/internal/users/{user}/permissions/revoke"),
+                &["users:revoke-permissions"],
+            )
+        },
+        Route {
+            body: Body::Json(json!({
+                "invite_association_type": "project",
+                "invite_associated_id": project,
+                "invite_user_ids": [invited],
+                "invite_role_ids": [],
+            })),
+            ..Route::new(
+                "invites sent",
+                Method::POST,
+                "/internal/invites/create".to_string(),
+                &["projects:manage-collaborators"],
+            )
+        },
         Route::new(
             "the delete summary of a project",
             Method::GET,
