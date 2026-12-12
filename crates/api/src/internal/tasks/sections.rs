@@ -13,7 +13,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use laterite_core::{
-    entities::tasks::{self, sections, TaskSection},
+    entities::tasks::{ensure_section_access, sections, TaskSection},
     AppState,
 };
 
@@ -43,10 +43,14 @@ pub async fn update_task_section(
 ) -> Result<HttpResponse, LateriteApiError> {
     let user_id = get_user_id(&state, &req)?;
 
-    Ok(match sections::update_task_section(&state, &path.section_id, &user_id, &body).await {
-        Ok(_) => HttpResponse::NoContent().finish(),
-        Err(e) => HttpResponse::InternalServerError().json(e),
-    })
+    match sections::update_task_section(&state, &path.section_id, &user_id, &body).await {
+        Ok(_) => Ok(HttpResponse::NoContent().finish()),
+        Err(e) if e.error == "task-section-not-found" => Ok(HttpResponse::NotFound().json(e)),
+        Err(e) if matches!(e.error.as_str(), "empty-body" | "invalid-json-body") => {
+            Ok(HttpResponse::BadRequest().json(e))
+        }
+        Err(e) => Err(e.into()),
+    }
 }
 
 #[post("create")]
@@ -57,22 +61,23 @@ pub async fn create_task_section(
 ) -> Result<HttpResponse, LateriteApiError> {
     let user_id = get_user_id(&state, &req)?;
 
-    Ok(match sections::create_task_section(&state, &body, true, &user_id).await {
-        Ok(task_id) => HttpResponse::Ok().json(json!({"section_id": task_id})),
-        Err(e) => HttpResponse::InternalServerError().json(e),
-    })
+    ensure_section_access(&state, body.section_associated_id, user_id).await?;
+
+    let section_id = sections::create_task_section(&state, &body, true, &user_id).await?;
+
+    Ok(HttpResponse::Ok().json(json!({"section_id": section_id})))
 }
 
 #[patch("set-order")]
 pub async fn set_task_section_order(
     state: Data<AppState>,
     req: HttpRequest,
-    body: web::Json<tasks::sections::SetTaskSectionOrderData>,
+    body: web::Json<sections::SetTaskSectionOrderData>,
     path: web::Path<TaskSectionIdPath>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    get_user_id(&state, &req)?;
+    let user_id = get_user_id(&state, &req)?;
 
-    match tasks::sections::set_task_section_order(&state, &path.section_id, &body).await {
+    match sections::set_task_section_order(&state, &path.section_id, &user_id, &body).await {
         Ok(_) => Ok(HttpResponse::NoContent().finish()),
         Err(e) if e.error == "task-section-not-found" => Ok(HttpResponse::NotFound().json(e)),
         Err(e) => Err(e.into()),

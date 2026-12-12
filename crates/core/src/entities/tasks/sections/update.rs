@@ -10,7 +10,7 @@ use crate::{
         entities::activity::{ActivityLogEntity, CreateActivityLogData},
         actor::Actor,
         database::query::{col, Select, Update},
-        entities::tasks::TaskSection,
+        entities::tasks::{ensure_section_access, get_task_section_associated_id, TaskSection},
     },
     utils::error::LateriteError,
     AppState,
@@ -22,6 +22,9 @@ pub async fn update_task_section(
     user_id: &Uuid,
     data: &TaskSection,
 ) -> Result<(), LateriteError> {
+    let section_associated_id = get_task_section_associated_id(state, *section_id).await?;
+    ensure_section_access(state, section_associated_id, *user_id).await?;
+
     let json_value = match serde_json::to_value(&data) {
         Ok(v) => v,
         Err(e) => {

@@ -9,7 +9,7 @@ use crate::{
     AppState,
     {
         database::query::{col, Update},
-        entities::tasks::task_section_exists,
+        entities::tasks::{ensure_section_access, get_task_section_associated_id},
     },
 };
 
@@ -25,6 +25,7 @@ pub struct SetTaskSectionOrderData {
 ///
 /// * `state` - Application state
 /// * `section_id` - The UUID of the task section to update
+/// * `user_id` - The UUID of the user updating the order
 /// * `data` - Order data containing previous and next order keys
 ///
 /// # Returns
@@ -33,9 +34,11 @@ pub struct SetTaskSectionOrderData {
 pub async fn set_task_section_order(
     state: &AppState,
     section_id: &Uuid,
+    user_id: &Uuid,
     data: &SetTaskSectionOrderData,
 ) -> Result<(), LateriteError> {
-    task_section_exists(state, *section_id).await?; // Will return error if task does not exist
+    let section_associated_id = get_task_section_associated_id(state, *section_id).await?;
+    ensure_section_access(state, section_associated_id, *user_id).await?;
 
     // Determine if the order actually has to be updated
     if data.previous_order_key.is_none() && data.next_order_key.is_none() {

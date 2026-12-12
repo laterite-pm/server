@@ -6,8 +6,9 @@ use uuid::Uuid;
 
 use crate::{
     database::query::{col, Select},
+    entities::projects::ensure_project_access,
     entities::tasks::Task,
-    entities::users::has_permissions,
+    entities::users::{ensure_own_resource, ensure_permissions, has_permissions},
     risk::{RiskEvent, RiskEventType},
     utils::error::LateriteError,
     AppState,
@@ -29,20 +30,24 @@ pub async fn task_exists(state: &AppState, task_id: Uuid) -> Result<(), Laterite
     Ok(())
 }
 
-pub async fn task_section_exists(state: &AppState, section_id: Uuid) -> Result<(), LateriteError> {
-    let exists = Select::new("task_sections", state)
+/// The id of the list a section belongs to, a project or a user.
+pub async fn get_task_section_associated_id(
+    state: &AppState,
+    section_id: Uuid,
+) -> Result<Uuid, LateriteError> {
+    match Select::new("task_sections", state)
+        .column("section_associated_id")
         .filter(col("section_id").eq(section_id))
-        .exists()
-        .await?;
-
-    if !exists {
-        return Err(LateriteError {
-            message: format!("Task section with ID '{}' does not exist", section_id),
+        .fetch_one::<(Uuid,)>()
+        .await
+    {
+        Ok((associated_id,)) => Ok(associated_id),
+        Err(e) if e.error == "row-not-found" => Err(LateriteError {
+            message: format!("Task section with ID '{section_id}' does not exist"),
             error: "task-section-not-found".to_string(),
-        });
+        }),
+        Err(e) => Err(e),
     }
-
-    Ok(())
 }
 
 pub async fn is_task_collaborator(
@@ -202,4 +207,24 @@ pub async fn ensure_task_access(
         message: "You do not have permission to access this resource".to_string(),
         error: "insufficient-permissions".to_string(),
     })
+}
+
+/// Sections of a project's board need `tasks:update` on that project; a
+/// user's own task list only accepts its owner.
+pub async fn ensure_section_access(
+    state: &AppState,
+    section_associated_id: Uuid,
+    user_id: Uuid,
+) -> Result<(), LateriteError> {
+    let is_project = Select::new("projects", state)
+        .filter(col("project_id").eq(section_associated_id))
+        .exists()
+        .await?;
+
+    if is_project {
+        ensure_project_access(state, section_associated_id, user_id).await?;
+        return ensure_permissions(user_id, &[section_associated_id], &["tasks:update"], state).await;
+    }
+
+    ensure_own_resource(state, section_associated_id, user_id).await
 }

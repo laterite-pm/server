@@ -56,13 +56,13 @@ impl TestApp {
         task_id
     }
 
-    /// A section named `name` of the project, at order key `a0`. Returns
-    /// its id.
-    pub async fn section(&self, project_id: Uuid, name: &str) -> Uuid {
+    /// A section named `name` of the project or user list, at order key
+    /// `a0`. Returns its id.
+    pub async fn section(&self, associated_id: Uuid, name: &str) -> Uuid {
         Insert::new("task_sections", &self.state)
             .set("section_name", name.to_string())
             .set("section_order_key", "a0")
-            .set("section_associated_id", project_id)
+            .set("section_associated_id", associated_id)
             .entity_column("section_id")
             .returning("section_id")
             .fetch_one::<(Uuid,)>()

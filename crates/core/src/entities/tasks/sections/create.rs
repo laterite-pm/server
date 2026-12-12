@@ -39,6 +39,9 @@ struct ReturningTaskSection {
 
 /// Creates a new task section in the database.
 ///
+/// Callers authorize: the API handler runs `ensure_section_access` first, and
+/// internal callers create sections of resources they are already writing to.
+///
 /// # Arguments
 ///
 /// * `app_data` - Application state.
