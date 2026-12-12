@@ -21,8 +21,13 @@ use laterite_core::{
         query::{col, Join, Order, Select, Subquery},
         query_v1::JsonRow,
     },
+    entities::{
+        projects::ensure_project_access,
+        tasks::{self, ensure_task_access},
+        users::has_permissions,
+    },
     request::params::Columns,
-    entities::tasks::{self, ensure_task_access},
+    risk::{RiskEvent, RiskEventType},
     utils::error::LateriteError,
     AppState,
 };
@@ -110,12 +115,53 @@ pub async fn query_tasks(
     let columns = query.columns.checked(Tasks::COLUMNS)?;
     let order_by = query.order_by.checked(Tasks::COLUMNS)?;
 
+    let associated_id = query.associated_id.unwrap_or(user_id);
+    let mut filter_by_collaborator = false;
+
+    match query.association_type.as_deref() {
+        None | Some("assignee") | Some("user") => {
+            if associated_id != user_id {
+                RiskEvent {
+                    event_type: RiskEventType::AccessDenied,
+                    user_id: Some(user_id),
+                    ip: None,
+                    resource_id: Some(associated_id),
+                    meta: None,
+                }
+                .record(&state)
+                .await;
+
+                return Err(LateriteError {
+                    message: "You do not have permission to access this resource".to_string(),
+                    error: "insufficient-permissions".to_string(),
+                }
+                .into());
+            }
+        }
+        Some("project") => {
+            ensure_project_access(&state, associated_id, user_id).await?;
+            filter_by_collaborator =
+                !has_permissions(user_id, &[associated_id], &["tasks:read"], &state).await?;
+        }
+        Some("task") => {
+            ensure_task_access(&state, Some(associated_id), user_id).await?;
+        }
+        Some(other) => {
+            return Ok(HttpResponse::BadRequest().json(LateriteError {
+                message: format!(
+                    "The association type has to be 'project', 'task', 'assignee' or 'user', got '{other}'"
+                ),
+                error: "invalid-association-type".to_string(),
+            }));
+        }
+    }
+
     let mut select = Select::new("task_associations", &state)
         .columns(vec!["task_association_order_key"])
         .filter(
             col("task_association_associated_id")
                 .table("task_associations")
-                .eq(query.associated_id.unwrap_or(user_id)),
+                .eq(associated_id),
         );
 
     if let Some(association_type) = &query.association_type {
@@ -131,12 +177,30 @@ pub async fn query_tasks(
         None => {}
     }
 
-    Ok(match select
+    select = select
         .join(Some(
             Join::left("tasks", "task_association_task_id", "task_id").columns(columns),
         ))
         .filter(col("task_trashed").table("tasks").is_null())
-        .filter_expression(due_filter(query.due_from, query.due_to))
+        .filter_expression(due_filter(query.due_from, query.due_to));
+
+    if filter_by_collaborator {
+        select = select.join(Some(
+            Join::inner("task_associations", "task_association_task_id", "task_id")
+                .alias("viewer_assoc")
+                .from_table("viewer_assoc")
+                .to_table("tasks")
+                .columns(Vec::<&str>::new())
+                .filter(col("task_association_type").table("viewer_assoc").eq("user"))
+                .filter(
+                    col("task_association_associated_id")
+                        .table("viewer_assoc")
+                        .eq(user_id),
+                ),
+        ));
+    }
+
+    let tasks = select
         .join(Some(project_association()))
         .join(Some(
             Join::left("status", "task_association_status", "status_id")
@@ -188,11 +252,9 @@ pub async fn query_tasks(
         .limit(query.limit)
         .offset(query.offset)
         .fetch_all::<JsonRow>()
-        .await
-    {
-        Ok(d) => HttpResponse::Ok().json(d),
-        Err(e) => HttpResponse::InternalServerError().json(e),
-    })
+        .await?;
+
+    Ok(HttpResponse::Ok().json(tasks))
 }
 
 #[post("create")]
