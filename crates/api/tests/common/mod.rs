@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! Requests to the internal API on a [`TestApp`], made as a signed-in user.
+//! Requests to the internal API on a [`TestApp`], made as a signed-in user or without
+//! a token.
 
 #![allow(dead_code)]
 
@@ -74,25 +75,35 @@ impl Api {
     }
 
     pub async fn get(&self, token: &str, uri: &str) -> (StatusCode, Value) {
-        self.send(test::TestRequest::get().uri(uri), token).await
+        self.send(token, test::TestRequest::get().uri(uri)).await
     }
 
     pub async fn post(&self, token: &str, uri: &str, body: Value) -> (StatusCode, Value) {
-        self.send(test::TestRequest::post().uri(uri).set_json(body), token)
+        self.send(token, test::TestRequest::post().uri(uri).set_json(body))
             .await
     }
 
+    /// Sends `request` as the user of `token`, whatever its method.
+    pub async fn send(&self, token: &str, request: test::TestRequest) -> (StatusCode, Value) {
+        let request = request.insert_header(("Authorization", format!("Bearer {token}")));
+
+        self.answer(request).await
+    }
+
+    /// Sends `request` without a token, as a client that isn't signed in.
+    pub async fn unsigned(&self, request: test::TestRequest) -> (StatusCode, Value) {
+        self.answer(request).await
+    }
+
     /// The status and the JSON body of the answer, `Null` when it has none.
-    async fn send(&self, request: test::TestRequest, token: &str) -> (StatusCode, Value) {
+    async fn answer(&self, request: test::TestRequest) -> (StatusCode, Value) {
         let service = test::init_service(
             App::new()
                 .app_data(self.state.clone())
                 .service(internal_api_router()),
         )
         .await;
-        let request = request
-            .insert_header(("Authorization", format!("Bearer {token}")))
-            .to_request();
+        let request = request.to_request();
 
         let response = test::call_service(&service, request).await;
         let status = response.status();

@@ -26,17 +26,6 @@ use uuid::Uuid;
 const EMAIL: &str = "new@example.test";
 const PASSWORD: &str = "a long password";
 
-/// Grants `permission` to the user, on `resource` or everywhere when it is `None`.
-async fn grant(app: &TestApp, user_id: Uuid, permission: &str, resource: Option<Uuid>) {
-    Insert::new("user_permissions", &app.state)
-        .set("user_id", user_id)
-        .set("permission", permission.to_string())
-        .set("resource_id", resource)
-        .execute()
-        .await
-        .expect("a permission row");
-}
-
 async fn revoke(app: &TestApp, user_id: Uuid, permission: &str) {
     Delete::new("user_permissions", &app.state)
         .filter(col("user_id").eq(user_id))
@@ -55,7 +44,7 @@ async fn inviter(app: &TestApp) -> Uuid {
         "projects:manage-collaborators",
         "users:grant-permissions",
     ] {
-        grant(app, user_id, permission, None).await;
+        app.grant(user_id, permission, None).await;
     }
 
     user_id
@@ -69,26 +58,13 @@ async fn role(
     associated_id: Option<Uuid>,
     permissions: &[&str],
 ) -> Uuid {
-    let role_id = Insert::new("roles", &app.state)
-        .set("role_name", format!("Role {}", Uuid::new_v4().simple()))
-        .set("role_association_type", association_type.map(str::to_string))
-        .set("role_associated_id", associated_id)
-        .returning("role_id")
-        .fetch_one::<(Uuid,)>()
-        .await
-        .expect("a role row")
-        .0;
-
-    for permission in permissions {
-        Insert::new("role_permissions", &app.state)
-            .set("role_id", role_id)
-            .set("permission", permission.to_string())
-            .execute()
-            .await
-            .expect("a role permission row");
-    }
-
-    role_id
+    app.role(
+        &format!("Role {}", Uuid::new_v4().simple()),
+        association_type,
+        associated_id,
+        permissions,
+    )
+    .await
 }
 
 fn hashed(token: &str) -> String {
@@ -199,30 +175,6 @@ async fn invitation_count(app: &TestApp) -> usize {
         .len()
 }
 
-async fn is_collaborator(app: &TestApp, project_id: Uuid, user_id: Uuid) -> bool {
-    Select::new("project_associations", &app.state)
-        .filter(col("project_association_project_id").eq(project_id))
-        .filter(col("project_association_associated_id").eq(user_id))
-        .filter(col("project_association_type").eq("user"))
-        .exists()
-        .await
-        .unwrap()
-}
-
-/// The roles the user holds, each with what it is held in.
-async fn roles_of(app: &TestApp, user_id: Uuid) -> Vec<(Uuid, Option<Uuid>)> {
-    let mut roles = Select::new("user_roles", &app.state)
-        .columns(["role_id", "role_associated_id"])
-        .filter(col("role_user_id").eq(user_id))
-        .limit(100)
-        .fetch_all::<(Uuid, Option<Uuid>)>()
-        .await
-        .unwrap();
-
-    roles.sort();
-    roles
-}
-
 fn request(
     email: &str,
     associated_id: Option<Uuid>,
@@ -247,10 +199,10 @@ async fn an_invitation_takes_the_permission_to_create_users() {
     let app = TestApp::new().await;
     let by = app.user().await;
 
-    grant(&app, by, "users:create", Some(app.project().await)).await;
+    app.grant(by, "users:create", Some(app.project().await)).await;
     assert_eq!(create(&app, by, request(EMAIL, None, &[])).await, "insufficient-permissions");
 
-    grant(&app, by, "users:create", None).await;
+    app.grant(by, "users:create", None).await;
     assert_eq!(create(&app, by, request(EMAIL, None, &[])).await, "mail-disabled");
 }
 
@@ -259,13 +211,13 @@ async fn an_invitation_to_a_project_also_takes_the_permission_to_manage_its_coll
     let app = TestApp::new().await;
     let project_id = app.project().await;
     let by = app.user().await;
-    grant(&app, by, "users:create", None).await;
-    grant(&app, by, "projects:manage-collaborators", Some(app.project().await)).await;
+    app.grant(by, "users:create", None).await;
+    app.grant(by, "projects:manage-collaborators", Some(app.project().await)).await;
 
     let to_project = || request(EMAIL, Some(project_id), &[]);
     assert_eq!(create(&app, by, to_project()).await, "insufficient-permissions");
 
-    grant(&app, by, "projects:manage-collaborators", Some(project_id)).await;
+    app.grant(by, "projects:manage-collaborators", Some(project_id)).await;
     assert_eq!(create(&app, by, to_project()).await, "mail-disabled");
 }
 
@@ -276,18 +228,18 @@ async fn an_invitation_with_roles_also_takes_the_permission_to_grant_them_there(
     let by = app.user().await;
     let editor = role(&app, Some("project"), None, &[]).await;
     let admin = role(&app, None, None, &[]).await;
-    grant(&app, by, "users:create", None).await;
-    grant(&app, by, "projects:manage-collaborators", Some(project_id)).await;
+    app.grant(by, "users:create", None).await;
+    app.grant(by, "projects:manage-collaborators", Some(project_id)).await;
 
     let within = || request(EMAIL, Some(project_id), &[editor]);
     let everywhere = || request(EMAIL, None, &[admin]);
     assert_eq!(create(&app, by, within()).await, "insufficient-permissions");
 
-    grant(&app, by, "users:grant-permissions", Some(project_id)).await;
+    app.grant(by, "users:grant-permissions", Some(project_id)).await;
     assert_eq!(create(&app, by, within()).await, "mail-disabled");
     assert_eq!(create(&app, by, everywhere()).await, "insufficient-permissions");
 
-    grant(&app, by, "users:grant-permissions", None).await;
+    app.grant(by, "users:grant-permissions", None).await;
     assert_eq!(create(&app, by, everywhere()).await, "mail-disabled");
 }
 
@@ -450,7 +402,7 @@ async fn accepting_an_invitation_makes_a_verified_user_with_that_address_and_pas
     assert!(!verify_password("another password".to_string(), password, user_id).await.unwrap());
 
     assert_eq!(state_of(&app, &invitation).await, Some(("accepted".to_string(), Some(user_id))));
-    assert!(roles_of(&app, user_id).await.is_empty());
+    assert!(app.roles_of(user_id).await.is_empty());
 }
 
 #[tokio::test]
@@ -549,10 +501,10 @@ async fn an_invitation_to_a_project_makes_the_new_user_a_collaborator_with_the_i
 
     let user_id = accept(&app, &invitation).await.unwrap();
 
-    assert!(is_collaborator(&app, project_id, user_id).await);
+    assert!(app.is_collaborator(project_id, user_id).await);
     let mut expected = vec![(editor, Some(project_id)), (reviewer, Some(project_id))];
     expected.sort();
-    assert_eq!(roles_of(&app, user_id).await, expected);
+    assert_eq!(app.roles_of(user_id).await, expected);
 
     let may = |resources: Vec<Uuid>| {
         let state = &app.state;
@@ -576,7 +528,7 @@ async fn an_invitation_without_an_association_gives_its_roles_everywhere() {
 
     let user_id = accept(&app, &invitation).await.unwrap();
 
-    assert_eq!(roles_of(&app, user_id).await, [(admin, None)]);
+    assert_eq!(app.roles_of(user_id).await, [(admin, None)]);
     assert!(has_permissions(user_id, &[], &["users:read"], &app.state).await.unwrap());
 }
 
@@ -599,7 +551,7 @@ async fn an_invitation_is_void_once_its_sender_may_no_longer_send_it() {
         assert_eq!(user_count(&app, EMAIL).await, 0, "{lost}");
         assert_eq!(state_of(&app, &invitation).await, pending(), "{lost}");
 
-        grant(&app, by, lost, None).await;
+        app.grant(by, lost, None).await;
         let user_id = accept(&app, &invitation).await.unwrap();
         Delete::new("users", &app.state)
             .filter(col("user_id").eq(user_id))
@@ -625,7 +577,7 @@ async fn a_role_deleted_since_the_invitation_was_sent_is_skipped() {
 
     let user_id = accept(&app, &invitation).await.unwrap();
 
-    assert_eq!(roles_of(&app, user_id).await, [(editor, Some(project_id))]);
+    assert_eq!(app.roles_of(user_id).await, [(editor, Some(project_id))]);
 }
 
 #[tokio::test]
@@ -657,15 +609,15 @@ async fn cancelling_takes_the_permissions_the_invitation_took_and_ends_its_token
     let other = app.user().await;
     let cancel = |user_id: Uuid| cancel_email_invitation(&app.state, invitation.id, user_id);
 
-    grant(&app, other, "projects:manage-collaborators", Some(project_id)).await;
+    app.grant(other, "projects:manage-collaborators", Some(project_id)).await;
     assert_eq!(error_code(cancel(other).await), "insufficient-permissions");
 
     revoke(&app, other, "projects:manage-collaborators").await;
-    grant(&app, other, "users:create", None).await;
+    app.grant(other, "users:create", None).await;
     assert_eq!(error_code(cancel(other).await), "insufficient-permissions");
     assert_eq!(state_of(&app, &invitation).await, pending());
 
-    grant(&app, other, "projects:manage-collaborators", Some(project_id)).await;
+    app.grant(other, "projects:manage-collaborators", Some(project_id)).await;
     cancel(other).await.unwrap();
 
     assert_eq!(state_of(&app, &invitation).await, None);
@@ -707,7 +659,7 @@ async fn sending_again_takes_the_same_permissions_and_keeps_the_old_link_until_t
     let resend = |user_id: Uuid| resend_email_invitation(&app.state, invitation.id, user_id);
     expires_in(&app, &invitation, Duration::minutes(5)).await;
 
-    grant(&app, other, "users:create", None).await;
+    app.grant(other, "users:create", None).await;
     assert_eq!(error_code(resend(other).await), "insufficient-permissions");
 
     assert_eq!(error_code(resend(by).await), "mail-disabled");

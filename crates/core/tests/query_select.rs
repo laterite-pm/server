@@ -28,36 +28,6 @@ async fn project(app: &TestApp, name: &str) -> Uuid {
         .0
 }
 
-async fn task(app: &TestApp, name: &str, creator: Uuid) -> Uuid {
-    Insert::new("tasks", &app.state)
-        .set("task_name", name.to_string())
-        .set("task_creator_id", creator)
-        .entity_column("task_id")
-        .returning("task_id")
-        .fetch_one::<(Uuid,)>()
-        .await
-        .expect("a task row")
-        .0
-}
-
-/// Links the task to a project or a user, as a row of that `kind`.
-async fn put(
-    app: &TestApp,
-    task_id: Uuid,
-    associated_id: Uuid,
-    kind: &'static str,
-    order_key: Option<&str>,
-) {
-    Insert::new("task_associations", &app.state)
-        .set("task_association_task_id", task_id)
-        .set("task_association_associated_id", associated_id)
-        .set("task_association_type", kind)
-        .set("task_association_order_key", order_key.map(str::to_string))
-        .execute()
-        .await
-        .expect("a task association row");
-}
-
 fn by_name(state: &AppState) -> Select<'_> {
     Select::new("tasks", state)
         .column("task_name")
@@ -84,9 +54,9 @@ async fn a_join_matches_its_column_on_the_base_table_to_its_own_on_the_joined_ta
     let app = TestApp::new().await;
     let ann = app.user().await;
     let alpha = project(&app, "Alpha").await;
-    let write = task(&app, "Write", ann).await;
-    task(&app, "Loose", ann).await;
-    put(&app, write, alpha, "project", None).await;
+    let write = app.task("Write", ann).await;
+    app.task("Loose", ann).await;
+    app.associate(write, alpha, "project", None, None).await;
 
     let linked = |join: Join| {
         let state = &app.state;
@@ -116,10 +86,10 @@ async fn from_table_and_to_table_put_a_side_of_the_join_on_another_table() {
     let ann = app.user().await;
     let alpha = project(&app, "Alpha").await;
     let beta = project(&app, "Beta").await;
-    let write = task(&app, "Write", ann).await;
-    let review = task(&app, "Review", ann).await;
-    put(&app, write, alpha, "project", None).await;
-    put(&app, review, beta, "project", None).await;
+    let write = app.task("Write", ann).await;
+    let review = app.task("Review", ann).await;
+    app.associate(write, alpha, "project", None, None).await;
+    app.associate(review, beta, "project", None, None).await;
 
     let in_projects = |projects: Join| {
         let state = &app.state;
@@ -154,9 +124,9 @@ async fn an_alias_lets_a_table_be_joined_twice_each_with_its_own_filter_and_colu
     let app = TestApp::new().await;
     let ann = app.user().await;
     let alpha = project(&app, "Alpha").await;
-    let write = task(&app, "Write", ann).await;
-    put(&app, write, alpha, "project", None).await;
-    put(&app, write, ann, "user", None).await;
+    let write = app.task("Write", ann).await;
+    app.associate(write, alpha, "project", None, None).await;
+    app.associate(write, ann, "user", None, None).await;
 
     let links = |alias: &str, kind: &'static str| {
         Join::left("task_associations", "task_id", "task_association_task_id")
@@ -181,12 +151,12 @@ async fn a_lateral_join_gives_every_row_its_first_match_in_the_order_asked() {
     let ann = app.user().await;
     let alpha = project(&app, "Alpha").await;
     let beta = project(&app, "Beta").await;
-    let write = task(&app, "Write", ann).await;
-    task(&app, "Loose", ann).await;
-    put(&app, write, alpha, "project", Some("a1")).await;
-    put(&app, write, beta, "project", Some("a0")).await;
+    let write = app.task("Write", ann).await;
+    app.task("Loose", ann).await;
+    app.associate(write, alpha, "project", None, Some("a1")).await;
+    app.associate(write, beta, "project", None, Some("a0")).await;
     // Without a key this one would come first going down, if the filter let it in.
-    put(&app, write, ann, "user", None).await;
+    app.associate(write, ann, "user", None, None).await;
 
     let first_project = |order: Option<Order>| {
         let state = &app.state;
@@ -279,10 +249,10 @@ async fn every_value_reaches_its_own_placeholder_across_subqueries_joins_and_fil
         ("Review", ann, bob, vec![alpha]),
         ("Draft", ann, ann, vec![alpha]),
     ] {
-        let task_id = task(&app, name, creator).await;
-        put(&app, task_id, collaborator, "user", None).await;
+        let task_id = app.task(name, creator).await;
+        app.associate(task_id, collaborator, "user", None, None).await;
         for project_id in projects {
-            put(&app, task_id, project_id, "project", None).await;
+            app.associate(task_id, project_id, "project", None, None).await;
         }
     }
 
@@ -323,8 +293,8 @@ async fn an_update_through_a_join_binds_what_it_sets_before_what_it_filters_on()
     let alpha = project(&app, "Alpha").await;
     let beta = project(&app, "Beta").await;
     for (name, project_id) in [("Write", alpha), ("Review", beta), ("Plan", alpha)] {
-        let task_id = task(&app, name, ann).await;
-        put(&app, task_id, project_id, "project", None).await;
+        let task_id = app.task(name, ann).await;
+        app.associate(task_id, project_id, "project", None, None).await;
     }
 
     Update::new("tasks", &app.state)
@@ -354,7 +324,7 @@ async fn answers(select: Select<'_>) -> (bool, bool) {
 async fn exists_answers_for_the_rows_the_select_returns() {
     let app = TestApp::new().await;
     let state = &app.state;
-    task(&app, "Write", app.user().await).await;
+    app.task("Write", app.user().await).await;
 
     assert_eq!(answers(by_name(state)).await, (true, true));
     assert_eq!(answers(by_name(state).filter_expression("1 = 0")).await, (false, false));
@@ -402,8 +372,8 @@ async fn names_of(select: Select<'_>) -> Vec<String> {
 async fn a_side_of_a_union_gets_null_for_the_columns_only_the_other_side_has() {
     let app = TestApp::new().await;
     let ann = app.user().await;
-    let write = task(&app, "Write", ann).await;
-    task(&app, "Review", ann).await;
+    let write = app.task("Write", ann).await;
+    app.task("Review", ann).await;
 
     let rows = two_sides(&app.state, &["Write"], &["Review"])
         .fetch_all::<JsonRow>()
@@ -440,7 +410,7 @@ async fn the_filters_of_a_union_stay_on_their_own_side() {
     let ann = app.user().await;
     let bob = app.user().await;
     for (name, creator) in [("Write", ann), ("Review", ann), ("Plan", bob), ("Draft", bob)] {
-        task(&app, name, creator).await;
+        app.task(name, creator).await;
     }
 
     let union = Select::new("tasks", state)
@@ -470,7 +440,7 @@ async fn order_limit_offset_and_expressions_apply_to_the_rows_of_both_sides_toge
     let state = &app.state;
     let ann = app.user().await;
     for name in ["A", "B", "C", "D", "Other"] {
-        task(&app, name, ann).await;
+        app.task(name, ann).await;
     }
     let union = || two_sides(state, &["B", "D"], &["A", "C"]);
 
@@ -495,8 +465,8 @@ async fn exists_on_a_union_is_true_when_either_side_has_a_row() {
     let state = &app.state;
     let ann = app.user().await;
     let bob = app.user().await;
-    task(&app, "Write", ann).await;
-    task(&app, "Review", bob).await;
+    app.task("Write", ann).await;
+    app.task("Review", bob).await;
 
     let either = |left: &'static str, by: Uuid, right: &'static str| async move {
         Select::new("tasks", state)

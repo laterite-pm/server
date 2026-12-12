@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use laterite_core::{
-    database::query::{col, Insert, Select, Update},
+    database::query::{col, Select, Update},
     entities::tasks::{
         create_task_association, recalculate_task_order_keys, set_task_order,
         CreateTaskAssociationData, SetTaskOrderData,
@@ -13,52 +13,6 @@ use laterite_testing::{error_code, TestApp};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
-async fn section(app: &TestApp, project_id: Uuid, name: &str) -> Uuid {
-    Insert::new("task_sections", &app.state)
-        .set("section_name", name.to_string())
-        .set("section_order_key", "a0")
-        .set("section_associated_id", project_id)
-        .entity_column("section_id")
-        .returning("section_id")
-        .fetch_one::<(Uuid,)>()
-        .await
-        .expect("a section row")
-        .0
-}
-
-async fn task(app: &TestApp, name: &str) -> Uuid {
-    Insert::new("tasks", &app.state)
-        .set("task_name", name.to_string())
-        .set("task_creator_id", app.user().await)
-        .entity_column("task_id")
-        .returning("task_id")
-        .fetch_one::<(Uuid,)>()
-        .await
-        .expect("a task row")
-        .0
-}
-
-/// Puts the task in the list of `associated_id`, a project or a user, as a
-/// row of that `kind`.
-async fn put(
-    app: &TestApp,
-    task_id: Uuid,
-    associated_id: Uuid,
-    kind: &'static str,
-    section: Option<Uuid>,
-    order_key: Option<&str>,
-) {
-    Insert::new("task_associations", &app.state)
-        .set("task_association_task_id", task_id)
-        .set("task_association_associated_id", associated_id)
-        .set("task_association_type", kind)
-        .set("task_association_section_id", section)
-        .set("task_association_order_key", order_key.map(str::to_string))
-        .execute()
-        .await
-        .expect("a task association row");
-}
-
 async fn task_at(
     app: &TestApp,
     name: &str,
@@ -66,9 +20,9 @@ async fn task_at(
     section_id: Uuid,
     order_key: &str,
 ) -> Uuid {
-    let task_id = task(app, name).await;
+    let task_id = app.task(name, app.user().await).await;
 
-    put(app, task_id, project_id, "project", Some(section_id), Some(order_key)).await;
+    app.associate(task_id, project_id, "project", Some(section_id), Some(order_key)).await;
 
     task_id
 }
@@ -177,8 +131,8 @@ struct Board {
 /// and `a2`. Doing holds Review and Test at `a0` and `a5`.
 async fn board(app: &TestApp) -> Board {
     let project = app.project().await;
-    let to_do = section(app, project, "To do").await;
-    let doing = section(app, project, "Doing").await;
+    let to_do = app.section(project, "To do").await;
+    let doing = app.section(project, "Doing").await;
 
     let plan = task_at(app, "Plan", project, to_do, "a0").await;
     task_at(app, "Draft", project, to_do, "a1").await;
@@ -258,7 +212,7 @@ async fn a_task_moves_to_a_position_in_another_section() {
 async fn a_task_moved_to_a_section_without_a_position_goes_to_its_end() {
     let app = TestApp::new().await;
     let board = board(&app).await;
-    let done = section(&app, board.project, "Done").await;
+    let done = app.section(board.project, "Done").await;
     let to_doing = json!({ "associated_id": board.project, "section_id": board.doing });
     let to_done = json!({ "associated_id": board.project, "section_id": done });
 
@@ -280,10 +234,10 @@ async fn a_move_changes_only_the_list_it_names() {
     let app = TestApp::new().await;
     let board = board(&app).await;
     let other_project = app.project().await;
-    let backlog = section(&app, other_project, "Backlog").await;
+    let backlog = app.section(other_project, "Backlog").await;
     let to_doing = json!({ "associated_id": board.project, "section_id": board.doing });
 
-    put(&app, board.plan, other_project, "project", Some(backlog), Some("a5")).await;
+    app.associate(board.plan, other_project, "project", Some(backlog), Some("a5")).await;
 
     move_task(&app, board.plan, to_doing).await.unwrap();
 
@@ -382,7 +336,7 @@ async fn a_move_in_a_list_the_task_is_not_in_is_refused_and_changes_nothing() {
     let app = TestApp::new().await;
     let board = board(&app).await;
     let other_project = app.project().await;
-    let backlog = section(&app, other_project, "Backlog").await;
+    let backlog = app.section(other_project, "Backlog").await;
     let to_backlog = json!({ "associated_id": other_project, "section_id": backlog });
     let nowhere = json!({ "associated_id": other_project });
 
@@ -406,7 +360,7 @@ async fn a_move_in_a_list_the_task_is_not_in_is_refused_and_changes_nothing() {
 async fn recalculating_renumbers_a_list_in_the_order_it_was_in() {
     let app = TestApp::new().await;
     let project = app.project().await;
-    let to_do = section(&app, project, "To do").await;
+    let to_do = app.section(project, "To do").await;
 
     // `Zz` comes before `a0V` byte-wise, and after it in most locales.
     for (name, order_key) in [
@@ -435,7 +389,7 @@ async fn recalculating_renumbers_a_list_in_the_order_it_was_in() {
 async fn tasks_sharing_a_key_or_without_one_are_placed_by_age_the_keyless_last() {
     let app = TestApp::new().await;
     let project = app.project().await;
-    let to_do = section(&app, project, "To do").await;
+    let to_do = app.section(project, "To do").await;
 
     // The name, the key and the minutes since the task was put in the list.
     for (name, order_key, minutes) in [
@@ -445,9 +399,9 @@ async fn tasks_sharing_a_key_or_without_one_are_placed_by_age_the_keyless_last()
         ("fifth", None, 30),
         ("fourth", None, 40),
     ] {
-        let task_id = task(&app, name).await;
+        let task_id = app.task(name, app.user().await).await;
 
-        put(&app, task_id, project, "project", Some(to_do), order_key).await;
+        app.associate(task_id, project, "project", Some(to_do), order_key).await;
         added_ago(&app, task_id, minutes).await;
     }
 
@@ -463,20 +417,20 @@ async fn tasks_sharing_a_key_or_without_one_are_placed_by_age_the_keyless_last()
 async fn every_list_is_numbered_on_its_own() {
     let app = TestApp::new().await;
     let project = app.project().await;
-    let to_do = section(&app, project, "To do").await;
-    let doing = section(&app, project, "Doing").await;
+    let to_do = app.section(project, "To do").await;
+    let doing = app.section(project, "Doing").await;
     let other_project = app.project().await;
     let user_id = app.user().await;
 
     let plan = task_at(&app, "Plan", project, to_do, "a5").await;
     let draft = task_at(&app, "Draft", project, to_do, "a7").await;
     task_at(&app, "Review", project, doing, "a5").await;
-    put(&app, plan, other_project, "project", None, Some("a9")).await;
+    app.associate(plan, other_project, "project", None, Some("a9")).await;
 
     // The user's own list, and the rows that make the user a collaborator.
     for (task_id, order_key) in [(plan, "a5"), (draft, "a7")] {
-        put(&app, task_id, user_id, "assignee", None, Some(order_key)).await;
-        put(&app, task_id, user_id, "user", None, None).await;
+        app.associate(task_id, user_id, "assignee", None, Some(order_key)).await;
+        app.associate(task_id, user_id, "user", None, None).await;
     }
     added_ago(&app, plan, 10).await;
 
@@ -508,7 +462,7 @@ async fn every_list_is_numbered_on_its_own() {
 async fn recalculating_writes_only_the_keys_that_change() {
     let app = TestApp::new().await;
     let project = app.project().await;
-    let to_do = section(&app, project, "To do").await;
+    let to_do = app.section(project, "To do").await;
 
     for (name, order_key) in [("first", "a0"), ("second", "a1"), ("third", "a5")] {
         task_at(&app, name, project, to_do, order_key).await;
@@ -527,7 +481,7 @@ async fn recalculating_writes_only_the_keys_that_change() {
 async fn an_association_with_an_invalid_order_key_is_refused() {
     let app = TestApp::new().await;
     let project = app.project().await;
-    let task_id = task(&app, "Plan").await;
+    let task_id = app.task("Plan", app.user().await).await;
     let association = |order_key: &str| CreateTaskAssociationData {
         task_association_associated_id: project,
         task_association_task_id: task_id,

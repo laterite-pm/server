@@ -8,6 +8,7 @@
 //! `LATERITE_TEST_DB_HOST`, `_PORT`, `_USER` and `_PASSWORD` variables say
 //! otherwise.
 
+mod fixtures;
 mod sessions;
 
 pub use sessions::{error_code, CLIENT_IP};

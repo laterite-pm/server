@@ -3,75 +3,11 @@
 
 use laterite_core::{
     actor::Actor,
-    database::query::{col, Insert, Select},
     entities::users::{has_permissions, set_user_roles, UserRole},
     utils::error::LateriteError,
 };
 use laterite_testing::{error_code, TestApp};
 use uuid::Uuid;
-
-/// A role with `permissions`, for every project or only for `project`.
-async fn role(app: &TestApp, name: &str, project: Option<Uuid>, permissions: &[&str]) -> Uuid {
-    let role_id = Insert::new("roles", &app.state)
-        .set("role_name", name.to_string())
-        .set("role_association_type", "project".to_string())
-        .set("role_associated_id", project)
-        .returning("role_id")
-        .fetch_one::<(Uuid,)>()
-        .await
-        .expect("a role row")
-        .0;
-
-    for permission in permissions {
-        Insert::new("role_permissions", &app.state)
-            .set("role_id", role_id)
-            .set("permission", permission.to_string())
-            .execute()
-            .await
-            .expect("a role permission row");
-    }
-
-    role_id
-}
-
-async fn holds(app: &TestApp, user_id: Uuid, role_id: Uuid, project: Option<Uuid>) {
-    Insert::new("user_roles", &app.state)
-        .set("role_user_id", user_id)
-        .set("role_id", role_id)
-        .set("role_associated_id", project)
-        .execute()
-        .await
-        .expect("a user role row");
-}
-
-/// A collaborator of the project who holds `role_id` in it.
-async fn member(app: &TestApp, project_id: Uuid, role_id: Uuid) -> Uuid {
-    let user_id = app.user().await;
-
-    Insert::new("project_associations", &app.state)
-        .set("project_association_associated_id", user_id)
-        .set("project_association_project_id", project_id)
-        .set("project_association_type", "user")
-        .execute()
-        .await
-        .expect("a project collaborator row");
-    holds(app, user_id, role_id, Some(project_id)).await;
-
-    user_id
-}
-
-/// Every role the user holds, with the project it is held in.
-async fn roles_of(app: &TestApp, user_id: Uuid) -> Vec<(Uuid, Option<Uuid>)> {
-    let mut roles = Select::new("user_roles", &app.state)
-        .columns(["role_id", "role_associated_id"])
-        .filter(col("role_user_id").eq(user_id))
-        .fetch_all::<(Uuid, Option<Uuid>)>()
-        .await
-        .unwrap();
-
-    roles.sort();
-    roles
-}
 
 fn sorted(mut roles: Vec<(Uuid, Option<Uuid>)>) -> Vec<(Uuid, Option<Uuid>)> {
     roles.sort();
@@ -116,8 +52,8 @@ async fn a_role_is_only_set_within_the_project_the_request_names() {
     let app = TestApp::new().await;
     let project = app.project().await;
     let other_project = app.project().await;
-    let admin_role = role(&app, "Admin", None, &["users:grant-permissions"]).await;
-    let admin = member(&app, project, admin_role).await;
+    let admin_role = app.role("Admin", Some("project"), None, &["users:grant-permissions"]).await;
+    let admin = app.member(project, admin_role).await;
     let held = vec![(admin_role, Some(project))];
 
     for scope in [None, Some(other_project)] {
@@ -135,7 +71,7 @@ async fn a_role_is_only_set_within_the_project_the_request_names() {
         assert_eq!(error_code(next_to_a_valid_one), "role-not-applicable", "{scope:?}");
     }
 
-    assert_eq!(roles_of(&app, admin).await, held);
+    assert_eq!(app.roles_of(admin).await, held);
     assert!(may_grant(&app, admin, &[project]).await);
     assert!(!may_grant(&app, admin, &[]).await);
     assert!(!may_grant(&app, admin, &[other_project]).await);
@@ -146,21 +82,21 @@ async fn roles_set_within_a_project_replace_only_the_ones_held_there() {
     let app = TestApp::new().await;
     let project = app.project().await;
     let other_project = app.project().await;
-    let admin_role = role(&app, "Admin", None, &["users:grant-permissions"]).await;
-    let editor = role(&app, "Editor", None, &["tasks:update"]).await;
-    let viewer = role(&app, "Viewer", None, &["tasks:read"]).await;
-    let admin = member(&app, project, admin_role).await;
-    let user_id = member(&app, project, editor).await;
+    let admin_role = app.role("Admin", Some("project"), None, &["users:grant-permissions"]).await;
+    let editor = app.role("Editor", Some("project"), None, &["tasks:update"]).await;
+    let viewer = app.role("Viewer", Some("project"), None, &["tasks:read"]).await;
+    let admin = app.member(project, admin_role).await;
+    let user_id = app.member(project, editor).await;
 
-    holds(&app, user_id, editor, None).await;
-    holds(&app, user_id, viewer, Some(other_project)).await;
+    app.holds(user_id, editor, None).await;
+    app.holds(user_id, viewer, Some(other_project)).await;
 
     set_roles(&app, admin, user_id, &[(viewer, Some(project))], Some(project))
         .await
         .unwrap();
 
     assert_eq!(
-        roles_of(&app, user_id).await,
+        app.roles_of(user_id).await,
         sorted(vec![
             (editor, None),
             (viewer, Some(other_project)),
@@ -173,16 +109,16 @@ async fn roles_set_within_a_project_replace_only_the_ones_held_there() {
 async fn setting_roles_without_naming_a_project_takes_the_permission_everywhere() {
     let app = TestApp::new().await;
     let project = app.project().await;
-    let admin_role = role(&app, "Admin", None, &["users:grant-permissions"]).await;
-    let project_admin = member(&app, project, admin_role).await;
+    let admin_role = app.role("Admin", Some("project"), None, &["users:grant-permissions"]).await;
+    let project_admin = app.member(project, admin_role).await;
     let admin_everywhere = app.user().await;
     let user_id = app.user().await;
 
-    holds(&app, admin_everywhere, admin_role, None).await;
+    app.holds(admin_everywhere, admin_role, None).await;
 
     let refused = set_roles(&app, project_admin, user_id, &[(admin_role, None)], None).await;
     assert_eq!(error_code(refused), "insufficient-permissions");
-    assert!(roles_of(&app, user_id).await.is_empty());
+    assert!(app.roles_of(user_id).await.is_empty());
 
     set_roles(
         &app,
@@ -195,7 +131,7 @@ async fn setting_roles_without_naming_a_project_takes_the_permission_everywhere(
     .unwrap();
 
     assert_eq!(
-        roles_of(&app, user_id).await,
+        app.roles_of(user_id).await,
         sorted(vec![(admin_role, None), (admin_role, Some(project))])
     );
 }
@@ -205,9 +141,16 @@ async fn a_role_made_for_one_project_is_refused_in_another() {
     let app = TestApp::new().await;
     let project = app.project().await;
     let other_project = app.project().await;
-    let admin_role = role(&app, "Admin", None, &["users:grant-permissions"]).await;
-    let of_other_project = role(&app, "Reviewer", Some(other_project), &["tasks:read"]).await;
-    let admin = member(&app, project, admin_role).await;
+    let admin_role = app.role("Admin", Some("project"), None, &["users:grant-permissions"]).await;
+    let of_other_project = app
+        .role(
+            "Reviewer",
+            Some("project"),
+            Some(other_project),
+            &["tasks:read"],
+        )
+        .await;
+    let admin = app.member(project, admin_role).await;
     let user_id = app.user().await;
 
     let refused = set_roles(
@@ -220,5 +163,5 @@ async fn a_role_made_for_one_project_is_refused_in_another() {
     .await;
 
     assert_eq!(error_code(refused), "role-not-applicable");
-    assert!(roles_of(&app, user_id).await.is_empty());
+    assert!(app.roles_of(user_id).await.is_empty());
 }

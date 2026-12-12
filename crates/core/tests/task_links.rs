@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use laterite_core::{
-    database::query::{col, Insert, Select},
+    database::query::{col, Select},
     entities::tasks::{
         create_task, ensure_task_access, link_task, set_task_assignee, CreateTaskAssociationData,
         CreateTaskData, TaskCollaborators,
@@ -13,80 +13,11 @@ use laterite_testing::{error_code, TestApp};
 use serde_json::json;
 use uuid::Uuid;
 
-async fn task_in(app: &TestApp, project_id: Uuid) -> Uuid {
-    let task_id = Insert::new("tasks", &app.state)
-        .set("task_name", "Task".to_string())
-        .set("task_creator_id", app.user().await)
-        .entity_column("task_id")
-        .returning("task_id")
-        .fetch_one::<(Uuid,)>()
-        .await
-        .expect("a task row")
-        .0;
-
-    Insert::new("task_associations", &app.state)
-        .set("task_association_task_id", task_id)
-        .set("task_association_type", "project")
-        .set("task_association_associated_id", project_id)
-        .execute()
-        .await
-        .expect("a task association row");
-
-    task_id
-}
-
-async fn collaborator(app: &TestApp, project_id: Uuid, user_id: Uuid) {
-    Insert::new("project_associations", &app.state)
-        .set("project_association_associated_id", user_id)
-        .set("project_association_project_id", project_id)
-        .set("project_association_type", "user")
-        .execute()
-        .await
-        .expect("a project collaborator row");
-}
-
 /// A collaborator of the project holding `permissions` in it through a role.
 async fn member(app: &TestApp, project_id: Uuid, permissions: &[&str]) -> Uuid {
-    let user_id = app.user().await;
-    let role_id = Insert::new("roles", &app.state)
-        .set("role_name", Uuid::new_v4().to_string())
-        .set("role_association_type", "project".to_string())
-        .returning("role_id")
-        .fetch_one::<(Uuid,)>()
-        .await
-        .expect("a role row")
-        .0;
+    let role_id = app.role(&Uuid::new_v4().to_string(), Some("project"), None, permissions).await;
 
-    for permission in permissions {
-        Insert::new("role_permissions", &app.state)
-            .set("role_id", role_id)
-            .set("permission", permission.to_string())
-            .execute()
-            .await
-            .expect("a role permission row");
-    }
-
-    Insert::new("user_roles", &app.state)
-        .set("role_user_id", user_id)
-        .set("role_id", role_id)
-        .set("role_associated_id", project_id)
-        .execute()
-        .await
-        .expect("a user role row");
-    collaborator(app, project_id, user_id).await;
-
-    user_id
-}
-
-/// Grants `permission` to the user, on `resource` or everywhere when it is `None`.
-async fn grant(app: &TestApp, user_id: Uuid, permission: &str, resource: Option<Uuid>) {
-    Insert::new("user_permissions", &app.state)
-        .set("user_id", user_id)
-        .set("permission", permission.to_string())
-        .set("resource_id", resource)
-        .execute()
-        .await
-        .expect("a permission row");
+    app.member(project_id, role_id).await
 }
 
 /// The kinds of link the task has with `associated_id`.
@@ -104,16 +35,6 @@ async fn links(app: &TestApp, task_id: Uuid, associated_id: Uuid) -> Vec<Option<
 
     kinds.sort();
     kinds
-}
-
-async fn link_count(app: &TestApp, task_id: Uuid) -> usize {
-    Select::new("task_associations", &app.state)
-        .column("task_association_id")
-        .filter(col("task_association_task_id").eq(task_id))
-        .fetch_all::<(i32,)>()
-        .await
-        .unwrap()
-        .len()
 }
 
 async fn link(
@@ -158,7 +79,7 @@ fn kinds(kinds: &[&str]) -> Vec<Option<String>> {
 async fn linking_a_task_takes_the_permission_to_update_it() {
     let app = TestApp::new().await;
     let project = app.project().await;
-    let task = task_in(&app, project).await;
+    let task = app.task_in(project).await;
     let own_project = app.project().await;
     let admin_elsewhere = member(
         &app,
@@ -180,12 +101,12 @@ async fn linking_a_task_takes_the_permission_to_update_it() {
 async fn a_task_is_linked_to_a_project_the_user_can_open_and_create_tasks_in() {
     let app = TestApp::new().await;
     let project = app.project().await;
-    let task = task_in(&app, project).await;
+    let task = app.task_in(project).await;
     let target = app.project().await;
     let editor = member(&app, project, &["tasks:update"]).await;
     let reader_of_target = member(&app, project, &["tasks:update"]).await;
 
-    collaborator(&app, target, reader_of_target).await;
+    app.collaborator(target, reader_of_target).await;
 
     let without_anything = link(&app, editor, task, target, Some("project")).await;
     assert_eq!(error_code(without_anything), "insufficient-permissions");
@@ -193,13 +114,13 @@ async fn a_task_is_linked_to_a_project_the_user_can_open_and_create_tasks_in() {
     let without_create = link(&app, reader_of_target, task, target, Some("project")).await;
     assert_eq!(error_code(without_create), "insufficient-permissions");
 
-    grant(&app, editor, "tasks:create", Some(target)).await;
+    app.grant(editor, "tasks:create", Some(target)).await;
     let without_access = link(&app, editor, task, target, Some("project")).await;
     assert_eq!(error_code(without_access), "insufficient-permissions");
 
     assert!(links(&app, task, target).await.is_empty());
 
-    collaborator(&app, target, editor).await;
+    app.collaborator(target, editor).await;
     link(&app, editor, task, target, Some("project"))
         .await
         .unwrap();
@@ -214,15 +135,15 @@ async fn a_task_is_linked_to_a_project_the_user_can_open_and_create_tasks_in() {
 async fn a_task_becomes_a_subtask_of_a_task_the_user_can_open_and_add_to() {
     let app = TestApp::new().await;
     let project = app.project().await;
-    let task = task_in(&app, project).await;
+    let task = app.task_in(project).await;
     let parent_project = app.project().await;
-    let parent = task_in(&app, parent_project).await;
+    let parent = app.task_in(parent_project).await;
     let editor = member(&app, project, &["tasks:update"]).await;
     let may_create = member(&app, project, &["tasks:update"]).await;
     let may_read = member(&app, project, &["tasks:update"]).await;
 
-    grant(&app, may_create, "tasks:create", Some(parent_project)).await;
-    grant(&app, may_read, "tasks:read", Some(parent_project)).await;
+    app.grant(may_create, "tasks:create", Some(parent_project)).await;
+    app.grant(may_read, "tasks:read", Some(parent_project)).await;
 
     for user_id in [editor, may_create, may_read] {
         let refused = link(&app, user_id, task, parent, Some("task")).await;
@@ -231,8 +152,8 @@ async fn a_task_becomes_a_subtask_of_a_task_the_user_can_open_and_add_to() {
 
     assert!(links(&app, task, parent).await.is_empty());
 
-    grant(&app, editor, "tasks:read", Some(parent_project)).await;
-    grant(&app, editor, "tasks:create", Some(parent_project)).await;
+    app.grant(editor, "tasks:read", Some(parent_project)).await;
+    app.grant(editor, "tasks:create", Some(parent_project)).await;
     link(&app, editor, task, parent, Some("task"))
         .await
         .unwrap();
@@ -243,7 +164,7 @@ async fn a_task_becomes_a_subtask_of_a_task_the_user_can_open_and_add_to() {
     assert_eq!(error_code(unknown), "task-not-found");
 
     // The parent can't in turn go under its own subtask.
-    grant(&app, editor, "tasks:update", Some(parent_project)).await;
+    app.grant(editor, "tasks:update", Some(parent_project)).await;
     let cycle = link(&app, editor, parent, task, Some("task")).await;
     assert_eq!(error_code(cycle), "task-cycle");
 }
@@ -252,11 +173,11 @@ async fn a_task_becomes_a_subtask_of_a_task_the_user_can_open_and_add_to() {
 async fn only_a_project_or_a_parent_task_can_be_linked() {
     let app = TestApp::new().await;
     let project = app.project().await;
-    let task = task_in(&app, project).await;
+    let task = app.task_in(project).await;
     let user_id = app.user().await;
 
     for permission in ["tasks:read", "tasks:create", "tasks:update"] {
-        grant(&app, user_id, permission, None).await;
+        app.grant(user_id, permission, None).await;
     }
 
     for kind in [Some("user"), Some("assignee"), Some("file"), None] {
@@ -264,14 +185,14 @@ async fn only_a_project_or_a_parent_task_can_be_linked() {
         assert_eq!(error_code(refused), "invalid-association-type", "{kind:?}");
     }
 
-    assert_eq!(link_count(&app, task).await, 1);
+    assert_eq!(app.link_count(task).await, 1);
 }
 
 #[tokio::test]
 async fn adding_a_collaborator_takes_the_permission_to_update_the_task() {
     let app = TestApp::new().await;
     let project = app.project().await;
-    let task = task_in(&app, project).await;
+    let task = app.task_in(project).await;
     let outsider = app.user().await;
     let editor = member(&app, project, &["tasks:update"]).await;
     let added = app.user().await;
@@ -300,7 +221,7 @@ async fn adding_a_collaborator_takes_the_permission_to_update_the_task() {
 async fn setting_the_assignee_takes_the_permission_to_update_the_task() {
     let app = TestApp::new().await;
     let project = app.project().await;
-    let task = task_in(&app, project).await;
+    let task = app.task_in(project).await;
     let outsider = app.user().await;
     let editor = member(&app, project, &["tasks:update"]).await;
     let assignee = app.user().await;

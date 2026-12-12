@@ -14,55 +14,14 @@ use laterite_testing::{error_code, TestApp};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
-/// Grants `permission` to the user, on `resource` or everywhere when it is `None`.
-async fn grant(app: &TestApp, user_id: Uuid, permission: &str, resource: Option<Uuid>) {
-    Insert::new("user_permissions", &app.state)
-        .set("user_id", user_id)
-        .set("permission", permission.to_string())
-        .set("resource_id", resource)
-        .execute()
-        .await
-        .expect("a permission row");
-}
-
 /// A user who may invite to the project and grant roles in it.
 async fn manager(app: &TestApp, project_id: Uuid) -> Uuid {
     let user_id = app.user().await;
 
-    grant(app, user_id, "projects:manage-collaborators", Some(project_id)).await;
-    grant(app, user_id, "users:grant-permissions", Some(project_id)).await;
+    app.grant(user_id, "projects:manage-collaborators", Some(project_id)).await;
+    app.grant(user_id, "users:grant-permissions", Some(project_id)).await;
 
     user_id
-}
-
-/// A role with `permissions` for projects, bound to the one in
-/// `associated_id` when that is given.
-async fn role(
-    app: &TestApp,
-    name: &str,
-    associated_id: Option<Uuid>,
-    permissions: &[&str],
-) -> Uuid {
-    let role_id = Insert::new("roles", &app.state)
-        .set("role_name", name.to_string())
-        .set("role_association_type", "project".to_string())
-        .set("role_associated_id", associated_id)
-        .returning("role_id")
-        .fetch_one::<(Uuid,)>()
-        .await
-        .expect("a role row")
-        .0;
-
-    for permission in permissions {
-        Insert::new("role_permissions", &app.state)
-            .set("role_id", role_id)
-            .set("permission", permission.to_string())
-            .execute()
-            .await
-            .expect("a role permission row");
-    }
-
-    role_id
 }
 
 async fn invite(
@@ -120,30 +79,6 @@ async fn status_of(app: &TestApp, invite_id: Uuid) -> String {
         .0
 }
 
-async fn is_collaborator(app: &TestApp, project_id: Uuid, user_id: Uuid) -> bool {
-    Select::new("project_associations", &app.state)
-        .filter(col("project_association_project_id").eq(project_id))
-        .filter(col("project_association_associated_id").eq(user_id))
-        .filter(col("project_association_type").eq("user"))
-        .exists()
-        .await
-        .unwrap()
-}
-
-/// The roles the user holds, each with what it is held in.
-async fn roles_of(app: &TestApp, user_id: Uuid) -> Vec<(Uuid, Option<Uuid>)> {
-    let mut roles = Select::new("user_roles", &app.state)
-        .columns(["role_id", "role_associated_id"])
-        .filter(col("role_user_id").eq(user_id))
-        .limit(100)
-        .fetch_all::<(Uuid, Option<Uuid>)>()
-        .await
-        .unwrap();
-
-    roles.sort();
-    roles
-}
-
 async fn expires_in(app: &TestApp, invite_id: Uuid, time: Duration) {
     Update::new("invites", &app.state)
         .set("invite_expires", Utc::now() + time)
@@ -184,12 +119,12 @@ async fn inviting_to_a_project_takes_the_permission_to_manage_its_collaborators(
     let ann = app.user().await;
     let bob = app.user().await;
 
-    grant(&app, by, "projects:manage-collaborators", Some(other_project)).await;
+    app.grant(by, "projects:manage-collaborators", Some(other_project)).await;
     let refused = invite(&app, by, "project", project_id, &[ann, bob], &[]).await;
     assert_eq!(error_code(refused), "insufficient-permissions");
     assert!(invites_to(&app, project_id).await.is_empty());
 
-    grant(&app, by, "projects:manage-collaborators", Some(project_id)).await;
+    app.grant(by, "projects:manage-collaborators", Some(project_id)).await;
     let before = Utc::now();
     let invite_ids = invite(&app, by, "project", project_id, &[ann, bob], &[])
         .await
@@ -220,14 +155,14 @@ async fn an_invite_with_roles_also_takes_the_permission_to_grant_them() {
     let project_id = app.project().await;
     let by = app.user().await;
     let ann = app.user().await;
-    let editor = role(&app, "Editor", None, &["tasks:update"]).await;
-    grant(&app, by, "projects:manage-collaborators", Some(project_id)).await;
+    let editor = app.role("Editor", Some("project"), None, &["tasks:update"]).await;
+    app.grant(by, "projects:manage-collaborators", Some(project_id)).await;
 
     let refused = invite(&app, by, "project", project_id, &[ann], &[editor]).await;
     assert_eq!(error_code(refused), "insufficient-permissions");
     assert!(invites_to(&app, project_id).await.is_empty());
 
-    grant(&app, by, "users:grant-permissions", Some(project_id)).await;
+    app.grant(by, "users:grant-permissions", Some(project_id)).await;
     let invite_ids = invite(&app, by, "project", project_id, &[ann], &[editor])
         .await
         .unwrap();
@@ -300,7 +235,7 @@ async fn only_an_invite_to_a_project_can_be_sent_or_accepted() {
     let ann = app.user().await;
     let someone = app.user().await;
     for permission in ["projects:manage-collaborators", "users:grant-permissions"] {
-        grant(&app, by, permission, None).await;
+        app.grant(by, permission, None).await;
     }
 
     for association_type in ["user", "task", "", "Project"] {
@@ -329,20 +264,20 @@ async fn accepting_an_invite_makes_the_user_a_collaborator_with_the_invited_role
     let app = TestApp::new().await;
     let project_id = app.project().await;
     let ann = app.user().await;
-    let editor = role(&app, "Editor", None, &["tasks:update"]).await;
-    let reviewer = role(&app, "Reviewer", Some(project_id), &["tasks:read"]).await;
+    let editor = app.role("Editor", Some("project"), None, &["tasks:update"]).await;
+    let reviewer = app.role("Reviewer", Some("project"), Some(project_id), &["tasks:read"]).await;
     let invite_id = invited(&app, project_id, ann, &[editor, reviewer]).await;
 
-    assert!(!is_collaborator(&app, project_id, ann).await);
+    assert!(!app.is_collaborator(project_id, ann).await);
     assert_eq!(notification_read(&app, invite_id, ann).await, Some(false));
 
     let before = Utc::now() - Duration::minutes(1);
     accept(&app, invite_id, ann).await.unwrap();
 
-    assert!(is_collaborator(&app, project_id, ann).await);
+    assert!(app.is_collaborator(project_id, ann).await);
     let mut expected = vec![(editor, Some(project_id)), (reviewer, Some(project_id))];
     expected.sort();
-    assert_eq!(roles_of(&app, ann).await, expected);
+    assert_eq!(app.roles_of(ann).await, expected);
     assert!(has_permissions(ann, &[project_id], &["tasks:update"], &app.state).await.unwrap());
     assert_eq!(notification_read(&app, invite_id, ann).await, Some(true));
 
@@ -362,15 +297,15 @@ async fn only_the_invited_user_can_accept_an_invite() {
     let project_id = app.project().await;
     let ann = app.user().await;
     let bob = app.user().await;
-    let editor = role(&app, "Editor", None, &["tasks:update"]).await;
+    let editor = app.role("Editor", Some("project"), None, &["tasks:update"]).await;
     let invite_id = invited(&app, project_id, ann, &[editor]).await;
 
     assert_eq!(error_code(accept(&app, invite_id, bob).await), "invite-not-found");
     assert_eq!(error_code(accept(&app, Uuid::new_v4(), ann).await), "invite-not-found");
 
     assert_eq!(status_of(&app, invite_id).await, "pending");
-    assert!(!is_collaborator(&app, project_id, bob).await);
-    assert!(roles_of(&app, bob).await.is_empty());
+    assert!(!app.is_collaborator(project_id, bob).await);
+    assert!(app.roles_of(bob).await.is_empty());
 }
 
 #[tokio::test]
@@ -394,11 +329,11 @@ async fn an_invite_can_be_accepted_until_it_expires() {
     expires_in(&app, invite_id, Duration::minutes(-1)).await;
     assert_eq!(error_code(accept(&app, invite_id, ann).await), "invite-expired");
     assert_eq!(status_of(&app, invite_id).await, "pending");
-    assert!(!is_collaborator(&app, project_id, ann).await);
+    assert!(!app.is_collaborator(project_id, ann).await);
 
     expires_in(&app, invite_id, Duration::minutes(1)).await;
     accept(&app, invite_id, ann).await.unwrap();
-    assert!(is_collaborator(&app, project_id, ann).await);
+    assert!(app.is_collaborator(project_id, ann).await);
 }
 
 #[tokio::test]
@@ -406,9 +341,9 @@ async fn a_role_deleted_since_the_invite_is_skipped_and_one_already_held_is_kept
     let app = TestApp::new().await;
     let project_id = app.project().await;
     let ann = app.user().await;
-    let editor = role(&app, "Editor", None, &["tasks:update"]).await;
-    let reviewer = role(&app, "Reviewer", None, &["tasks:read"]).await;
-    let deleted = role(&app, "Deleted", None, &[]).await;
+    let editor = app.role("Editor", Some("project"), None, &["tasks:update"]).await;
+    let reviewer = app.role("Reviewer", Some("project"), None, &["tasks:read"]).await;
+    let deleted = app.role("Deleted", Some("project"), None, &[]).await;
     let invite_id = invited(&app, project_id, ann, &[editor, reviewer, deleted]).await;
 
     Delete::new("roles", &app.state)
@@ -428,7 +363,7 @@ async fn a_role_deleted_since_the_invite_is_skipped_and_one_already_held_is_kept
 
     let mut expected = vec![(editor, Some(project_id)), (reviewer, Some(project_id))];
     expected.sort();
-    assert_eq!(roles_of(&app, ann).await, expected);
+    assert_eq!(app.roles_of(ann).await, expected);
 }
 
 #[tokio::test]
@@ -438,9 +373,9 @@ async fn an_invited_role_is_unbound_or_bound_to_the_association_of_the_invite() 
     let other_project = app.project().await;
     let by = manager(&app, project_id).await;
     let ann = app.user().await;
-    let for_any = role(&app, "Any", None, &[]).await;
-    let ours = role(&app, "Ours", Some(project_id), &[]).await;
-    let theirs = role(&app, "Theirs", Some(other_project), &[]).await;
+    let for_any = app.role("Any", Some("project"), None, &[]).await;
+    let ours = app.role("Ours", Some("project"), Some(project_id), &[]).await;
+    let theirs = app.role("Theirs", Some("project"), Some(other_project), &[]).await;
 
     let refused = invite(&app, by, "project", project_id, &[ann], &[for_any, theirs]).await;
     assert_eq!(error_code(refused), "role-not-applicable");
@@ -460,20 +395,20 @@ async fn an_invite_grants_every_role_it_carries() {
     let ann = app.user().await;
     let mut roles = Vec::new();
     for number in 0..12 {
-        roles.push(role(&app, &format!("Role {number}"), None, &[]).await);
+        roles.push(app.role(&format!("Role {number}"), Some("project"), None, &[]).await);
     }
     let invite_id = invited(&app, project_id, ann, &roles).await;
 
     accept(&app, invite_id, ann).await.unwrap();
 
-    assert_eq!(roles_of(&app, ann).await.len(), 12);
+    assert_eq!(app.roles_of(ann).await.len(), 12);
 }
 
 #[tokio::test]
 async fn an_invite_is_void_once_its_sender_may_no_longer_send_it() {
     let app = TestApp::new().await;
     let project_id = app.project().await;
-    let editor = role(&app, "Editor", None, &["tasks:update"]).await;
+    let editor = app.role("Editor", Some("project"), None, &["tasks:update"]).await;
 
     for lost in ["projects:manage-collaborators", "users:grant-permissions"] {
         let by = manager(&app, project_id).await;
@@ -490,8 +425,8 @@ async fn an_invite_is_void_once_its_sender_may_no_longer_send_it() {
 
         assert_eq!(error_code(accept(&app, invite_id, ann).await), "invite-revoked", "{lost}");
         assert_eq!(status_of(&app, invite_id).await, "pending", "{lost}");
-        assert!(!is_collaborator(&app, project_id, ann).await, "{lost}");
-        assert!(roles_of(&app, ann).await.is_empty(), "{lost}");
+        assert!(!app.is_collaborator(project_id, ann).await, "{lost}");
+        assert!(app.roles_of(ann).await.is_empty(), "{lost}");
 
         // The refusal is not the sender's doing.
         let recorded = Select::new("risk_events", &app.state)
@@ -502,7 +437,7 @@ async fn an_invite_is_void_once_its_sender_may_no_longer_send_it() {
             .unwrap();
         assert!(recorded.is_empty(), "{lost}");
 
-        grant(&app, by, lost, Some(project_id)).await;
+        app.grant(by, lost, Some(project_id)).await;
         accept(&app, invite_id, ann).await.unwrap();
     }
 }
@@ -515,12 +450,12 @@ async fn an_invite_without_roles_only_needs_its_sender_to_manage_collaborators()
     let project_id = app.project().await;
     let by = app.user().await;
     let ann = app.user().await;
-    grant(&app, by, "projects:manage-collaborators", Some(project_id)).await;
+    app.grant(by, "projects:manage-collaborators", Some(project_id)).await;
     let invite_id = invite(&app, by, "project", project_id, &[ann], &[]).await.unwrap()[0];
 
     accept(&app, invite_id, ann).await.unwrap();
 
-    assert!(is_collaborator(&app, project_id, ann).await);
+    assert!(app.is_collaborator(project_id, ann).await);
 }
 
 #[tokio::test]
