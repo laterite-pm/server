@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::{error::{ErrorResponse, LateriteApiError}, upload::store_upload, web_auth::get_user_id};
+use crate::{error::{ErrorResponse, LateriteApiError}, upload::store_upload, web_auth::UserId};
 use actix_multipart::Multipart;
 use actix_web::{
     get, put,
     web::{self, Data},
-    HttpRequest, HttpResponse, Scope,
+    HttpResponse, Scope,
 };
 use futures::StreamExt;
 use serde_json::{Map, Value};
@@ -38,10 +38,8 @@ pub fn settings_router() -> Scope {
 #[get("")]
 pub async fn get_settings(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     Ok(match settings::get_settings(&state, &user_id).await {
         Ok(settings) => HttpResponse::Ok().json(settings),
         Err(e) => e.error_response(),
@@ -51,11 +49,9 @@ pub async fn get_settings(
 #[put("update")]
 pub async fn update_settings(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     body: web::Json<Map<String, Value>>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     Ok(match settings::update_settings(&state, &body, &user_id).await {
         Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) => match e.error.as_str() {
@@ -68,10 +64,8 @@ pub async fn update_settings(
 #[get("organisation")]
 pub async fn get_organisation(
     state: Data<AppState>,
-    req: HttpRequest,
+    _user_id: UserId,
 ) -> Result<HttpResponse, LateriteApiError> {
-    get_user_id(&state, &req)?;
-
     Ok(match settings::get_organisation_settings(&state).await {
         Ok(organisation) => HttpResponse::Ok().json(organisation),
         Err(e) => e.error_response(),
@@ -85,12 +79,10 @@ pub async fn get_organisation(
 #[put("organisation/update")]
 pub async fn update_organisation(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     mut payload: Multipart,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
-    if let Err(e) = ensure_permissions(user_id, &[], &["settings:update-organisation"], &state).await {
+    if let Err(e) = ensure_permissions(*user_id, &[], &["settings:update-organisation"], &state).await {
         return Ok(e.error_response());
     }
 
@@ -204,7 +196,7 @@ pub async fn update_organisation(
                 association_type: "organisation".to_string(),
                 parent_id: None,
             },
-            user_id,
+            *user_id,
         )
         .await
         {

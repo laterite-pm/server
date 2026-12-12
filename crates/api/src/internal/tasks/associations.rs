@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::get_user_id};
+use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::UserId};
 use actix_web::{
     get, post,
     web::{self, Data},
-    HttpRequest, HttpResponse, Scope,
+    HttpResponse, Scope,
 };
 use serde::Deserialize;
 use uuid::Uuid;
@@ -29,12 +29,10 @@ struct CreateTaskAssociationParams {
 #[get("projects")]
 pub async fn get_task_project_associations(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<CreateTaskAssociationParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
-    if let Err(e) = tasks::ensure_task_access(&state, Some(path.task_id), user_id).await {
+    if let Err(e) = tasks::ensure_task_access(&state, Some(path.task_id), *user_id).await {
         return Ok(e.error_response());
     }
 
@@ -63,12 +61,10 @@ struct CreateTaskAssociationBody {
 #[post("create")]
 pub async fn create_task_association(
     app_data: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     body: web::Json<CreateTaskAssociationBody>,
     path: web::Path<CreateTaskAssociationParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&app_data, &req)?;
-
     match tasks::link_task(
         &app_data,
         &user_id,

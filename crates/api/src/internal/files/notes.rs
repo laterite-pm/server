@@ -4,7 +4,7 @@
 use actix_web::{
     delete, get, post, put,
     web::{self, Data},
-    HttpRequest, HttpResponse, Scope,
+    HttpResponse, Scope,
 };
 use laterite_core::database::tables::{Files, Table};
 use laterite_core::{
@@ -27,7 +27,7 @@ use serde::Deserialize;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::get_user_id};
+use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::UserId};
 
 pub fn notes_router() -> Scope {
     web::scope("notes")
@@ -53,11 +53,9 @@ struct NotesParams {
 #[get("")]
 pub async fn get_notes(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     params: web::Query<NotesParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     let resource_ids = match file_permission_resource_ids(
         &state,
         &params.association_type,
@@ -70,7 +68,7 @@ pub async fn get_notes(
     };
 
     // Without the read permission a user only sees the notes they created themselves.
-    let can_read_all = match has_permissions(user_id, &resource_ids, &["files:read"], &state).await
+    let can_read_all = match has_permissions(*user_id, &resource_ids, &["files:read"], &state).await
     {
         Ok(v) => v,
         Err(e) => return Ok(HttpResponse::InternalServerError().json(e)),
@@ -95,7 +93,7 @@ pub async fn get_notes(
         .offset(params.offset);
 
     if !can_read_all {
-        query = query.filter(col("file_user_id").eq(user_id));
+        query = query.filter(col("file_user_id").eq(*user_id));
     }
 
     if let Some(search) = params.search.as_deref().filter(|s| !s.is_empty()) {
@@ -111,14 +109,12 @@ pub async fn get_notes(
 #[get("{file_id}")]
 pub async fn get_note(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<Uuid>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     let file_id = path.into_inner();
 
-    if let Err(e) = ensure_file_permission(&state, user_id, file_id, "read").await {
+    if let Err(e) = ensure_file_permission(&state, *user_id, file_id, "read").await {
         return Ok(match e.error.as_str() {
             "row-not-found" => HttpResponse::NotFound().json(LateriteError {
                 message: format!("Note with ID '{file_id}' does not exist"),
@@ -151,12 +147,10 @@ pub async fn get_note(
 #[post("create")]
 pub async fn create_note(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     data: web::Json<CreateNoteData>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
-    Ok(match files::create_note(&state, &data, user_id).await {
+    Ok(match files::create_note(&state, &data, *user_id).await {
         Ok(file_id) => HttpResponse::Ok().json(json!({"file_id": file_id})),
         Err(e) => e.error_response(),
     })
@@ -165,15 +159,13 @@ pub async fn create_note(
 #[put("{file_id}/update")]
 pub async fn update_note(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<Uuid>,
     data: web::Json<UpdateNoteData>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     let file_id = path.into_inner();
 
-    Ok(match files::update_note(&state, file_id, &data, user_id).await {
+    Ok(match files::update_note(&state, file_id, &data, *user_id).await {
         Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) => match e.error.as_str() {
             "row-not-found" => HttpResponse::NotFound().json(LateriteError {
@@ -189,14 +181,12 @@ pub async fn update_note(
 #[delete("{file_id}")]
 pub async fn delete_note(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<Uuid>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     let file_id = path.into_inner();
 
-    Ok(match files::delete_note(&state, file_id, user_id).await {
+    Ok(match files::delete_note(&state, file_id, *user_id).await {
         Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) if e.error == "row-not-found" => HttpResponse::NotFound().json(LateriteError {
             message: format!("Note with ID '{file_id}' does not exist"),

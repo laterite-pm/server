@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use crate::error::{ErrorResponse, LateriteApiError};
-use crate::web_auth::get_user_id;
+use crate::web_auth::UserId;
 use actix_web::{
     delete, get, patch, post, put,
     web::{self, Data},
-    HttpRequest, HttpResponse, Scope,
+    HttpResponse, Scope,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -67,24 +67,22 @@ struct CreatePageBody {
 #[get("")]
 pub async fn get_pages(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     query: web::Query<PagesQuery>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     let allowed = match query.association_type.as_str() {
-        "project" => match is_project_collaborator(&state, query.associated_id, user_id).await {
+        "project" => match is_project_collaborator(&state, query.associated_id, *user_id).await {
             Ok(is_collaborator) => is_collaborator,
             Err(e) => return Ok(e.error_response()),
         },
-        "user" => query.associated_id == user_id,
+        "user" => query.associated_id == *user_id,
         _ => false,
     };
 
     if !allowed {
         RiskEvent {
             event_type: RiskEventType::AccessDenied,
-            user_id: Some(user_id),
+            user_id: Some(*user_id),
             ip: None,
             resource_id: Some(query.associated_id),
             meta: None,
@@ -123,11 +121,9 @@ pub async fn get_pages(
 #[post("create")]
 pub async fn create_page(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     body: web::Json<CreatePageBody>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     Ok(match pages::create_page(
         &state,
         &body.association_type,
@@ -145,12 +141,10 @@ pub async fn create_page(
 #[put("update")]
 pub async fn update_page(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     body: web::Json<pages::UpdatePageData>,
     path: web::Path<PageParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     Ok(match pages::update_page(&state, &path.page_id, &user_id, &body).await {
         Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) => {
@@ -169,12 +163,10 @@ pub async fn update_page(
 #[patch("set-order")]
 pub async fn set_page_order(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     body: web::Json<pages::SetPageOrderData>,
     path: web::Path<PageParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     Ok(match pages::set_page_order(&state, &path.page_id, &user_id, &body).await {
         Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) => {
@@ -193,11 +185,9 @@ pub async fn set_page_order(
 #[delete("")]
 pub async fn delete_page(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<PageParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     Ok(match pages::delete_page(&state, &path.page_id, &user_id).await {
         Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) => {

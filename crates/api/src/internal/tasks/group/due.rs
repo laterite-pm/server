@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use crate::error::{ErrorResponse, LateriteApiError};
-use crate::web_auth::get_user_id;
+use crate::web_auth::UserId;
 use actix_web::{
     get,
     web::{self, Data},
-    HttpRequest, HttpResponse,
+    HttpResponse,
 };
 
 use chrono::Utc;
@@ -31,13 +31,11 @@ const DUE: &str = "COALESCE(lt_tasks.task_due_end, lt_tasks.task_due_start)";
 #[get("")]
 pub async fn get_tasks_by_due(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<GroupPath>,
     query: web::Query<GroupsQuery>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
-    ensure_group_access(&state, &path.association_type, path.associated_id, user_id).await?;
+    ensure_group_access(&state, &path.association_type, path.associated_id, *user_id).await?;
 
     let search = query.search_pattern();
     let mut groups = Vec::new();
@@ -90,13 +88,11 @@ struct DueTasksPath {
 #[get("{due}")]
 pub async fn get_additional_due_tasks(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<DueTasksPath>,
     query: web::Query<TasksQuery>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
-    ensure_group_access(&state, &path.association_type, path.associated_id, user_id).await?;
+    ensure_group_access(&state, &path.association_type, path.associated_id, *user_id).await?;
 
     let mut group = match date_buckets(Utc::now())
         .into_iter()

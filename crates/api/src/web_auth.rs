@@ -6,7 +6,10 @@
 //! These bridge actix's `HttpRequest` to the framework-agnostic token
 //! validation in `laterite_core::database::token`.
 
-use actix_web::HttpRequest;
+use std::future::{ready, Ready};
+use std::ops::Deref;
+
+use actix_web::{dev::Payload, http::StatusCode, web::Data, FromRequest, HttpRequest};
 use uuid::Uuid;
 
 use laterite_core::database::token::validate_access_token;
@@ -14,6 +17,38 @@ use laterite_core::utils::error::LateriteError;
 use laterite_core::AppState;
 
 use crate::error::LateriteApiError;
+
+/// The signed-in user of the request, taken from the access token in the
+/// headers. Answers 401 when there is no valid token.
+pub struct UserId(Uuid);
+
+impl Deref for UserId {
+    type Target = Uuid;
+
+    fn deref(&self) -> &Uuid {
+        &self.0
+    }
+}
+
+impl FromRequest for UserId {
+    type Error = LateriteApiError;
+    type Future = Ready<Result<Self, Self::Error>>;
+
+    fn from_request(req: &HttpRequest, _: &mut Payload) -> Self::Future {
+        let user_id = match req.app_data::<Data<AppState>>() {
+            Some(state) => get_user_id(state, req),
+            None => Err(LateriteApiError::with_status(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                LateriteError {
+                    message: "The application state is missing from the request".to_string(),
+                    error: "missing-app-state".to_string(),
+                },
+            )),
+        };
+
+        ready(user_id.map(UserId))
+    }
+}
 
 /// Extracts the user ID from the request headers by validating the access token.
 pub fn get_user_id(app_data: &AppState, req: &HttpRequest) -> Result<Uuid, LateriteApiError> {

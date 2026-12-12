@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::{error::LateriteApiError, web_auth::get_user_id};
+use crate::{error::LateriteApiError, web_auth::{get_user_id, UserId}};
 use actix_web::{
     get,
     web::{self, Data, Path},
@@ -24,10 +24,8 @@ pub fn themes_router() -> Scope {
 #[get("")]
 pub async fn get_themes(
     state: Data<AppState>,
-    req: HttpRequest,
+    _user_id: UserId,
 ) -> Result<HttpResponse, LateriteApiError> {
-    get_user_id(&state, &req)?;
-
     Ok(match themes::get_themes(&state).await {
         Ok(d) => HttpResponse::Ok().json(d),
         Err(e) => HttpResponse::InternalServerError().json(e),

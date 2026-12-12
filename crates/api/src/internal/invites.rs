@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::web_auth::get_user_id;
+use crate::web_auth::UserId;
 use actix_web::{
     post,
     web::{self, Data},
-    HttpRequest, HttpResponse, Scope,
+    HttpResponse, Scope,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -28,23 +28,21 @@ pub fn invites_router() -> Scope {
 #[post("create")]
 pub async fn create_invites(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     body: web::Json<invites::CreateInviteData>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     if let Err(e) =
-        risk::ensure_invite_allowed(&state, user_id, body.invite_user_ids.len()).await
+        risk::ensure_invite_allowed(&state, *user_id, body.invite_user_ids.len()).await
     {
         return Ok(e.error_response());
     }
 
-    Ok(match invites::create_invites(&state, &body, user_id).await {
+    Ok(match invites::create_invites(&state, &body, *user_id).await {
         Ok(v) => {
             for invite_id in &v {
                 RiskEvent {
                     event_type: RiskEventType::InviteSent,
-                    user_id: Some(user_id),
+                    user_id: Some(*user_id),
                     ip: None,
                     resource_id: Some(*invite_id),
                     meta: Some(json!({
@@ -77,11 +75,9 @@ struct InviteParams {
 #[post("{invite_id}/accept")]
 pub async fn accept_invite(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<InviteParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     Ok(match invites::accept_invite(&state, &path.invite_id, &user_id).await {
         Ok(i) => HttpResponse::Ok().json(i),
         Err(e) => match e.error.as_str() {

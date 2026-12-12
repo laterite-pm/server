@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::{error::LateriteApiError, web_auth::get_user_id};
+use crate::{error::LateriteApiError, web_auth::UserId};
 use actix_web::{
     post, put,
     web::{self, Data},
-    HttpRequest, HttpResponse, Scope,
+    HttpResponse, Scope,
 };
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
@@ -52,12 +52,10 @@ struct EventsQuery {
 #[post("query")]
 pub async fn query_events(
     state: Data<AppState>,
-    req: HttpRequest,
+    // Maybe use later for user that only have permissions to see their own projects
+    _user_id: UserId,
     body: web::Json<EventsQuery>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    // Maybe use later for user that only have permissions to see their own projects
-    let _user_id = get_user_id(&state, &req)?;
-
     let columns = body.columns.checked(PlannerEvents::COLUMNS)?;
 
     let mut select = Select::new("event_associations", &state)
@@ -94,12 +92,10 @@ pub async fn query_events(
 #[post("create")]
 pub async fn create_event(
     app_data: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     body: web::Json<CreatePlannerEventData>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&app_data, &req)?;
-
-    Ok(match create_planner_event(&app_data, &body, user_id).await {
+    Ok(match create_planner_event(&app_data, &body, *user_id).await {
         Ok(v) => HttpResponse::Ok().json(json!({"event_id": v})),
         Err(e) => HttpResponse::InternalServerError().json(e),
     })
@@ -108,12 +104,10 @@ pub async fn create_event(
 #[put("update")]
 pub async fn update_event(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     body: web::Json<PlannerEvent>,
     path: web::Path<EventIdPath>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     Ok(match update_planner_event(&state, &path.event_id, &user_id, &body).await {
         Ok(_) => HttpResponse::NoContent().finish(),
         Err(e) => HttpResponse::InternalServerError().json(e),

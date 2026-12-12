@@ -13,10 +13,10 @@ use laterite_core::{
 use crate::{
     error::{ErrorResponse, LateriteApiError},
     upload::store_upload,
-    web_auth::get_user_id,
+    web_auth::UserId,
 };
 use actix_multipart::Multipart;
-use actix_web::{web, HttpRequest, HttpResponse, Resource};
+use actix_web::{web, HttpResponse, Resource};
 use futures::StreamExt;
 use serde::Deserialize;
 use serde_json::json;
@@ -58,12 +58,10 @@ pub fn upload_file_resource() -> Resource {
 
 async fn upload_files(
     state: web::Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     mut payload: Multipart,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
-    if let Err(e) = risk::ensure_allowed(&state, RiskSubject::User(user_id)).await {
+    if let Err(e) = risk::ensure_allowed(&state, RiskSubject::User(*user_id)).await {
         return Ok(e.error_response());
     }
 
@@ -136,7 +134,7 @@ async fn upload_files(
                 };
 
                 if let Err(e) =
-                    ensure_permissions(user_id, &resource_ids, &["files:create"], &state).await
+                    ensure_permissions(*user_id, &resource_ids, &["files:create"], &state).await
                 {
                     return Ok(e.error_response());
                 }
@@ -160,7 +158,7 @@ async fn upload_files(
                 if e.error == "file-too-large" {
                     RiskEvent {
                         event_type: RiskEventType::UploadRejected,
-                        user_id: Some(user_id),
+                        user_id: Some(*user_id),
                         ip: None,
                         resource_id: None,
                         meta: None,
@@ -205,7 +203,7 @@ async fn upload_files(
                     association_type: meta.association_type.as_str().to_string(),
                     parent_id: meta.parent_id,
                 },
-                user_id,
+                *user_id,
             )
             .await
         } else {
@@ -220,7 +218,7 @@ async fn upload_files(
                     association_type: meta.association_type.as_str().to_string(),
                     parent_id: meta.parent_id,
                 },
-                user_id,
+                *user_id,
             )
             .await
         };
@@ -238,7 +236,7 @@ async fn upload_files(
 
         RiskEvent {
             event_type: RiskEventType::Upload,
-            user_id: Some(user_id),
+            user_id: Some(*user_id),
             ip: None,
             resource_id: Some(file_id),
             meta: None,

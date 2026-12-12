@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::{error::LateriteApiError, web_auth::get_user_id};
+use crate::{error::LateriteApiError, web_auth::UserId};
 use actix_web::{
     patch, post, put,
     web::{self, Data},
-    HttpRequest, HttpResponse, Scope,
+    HttpResponse, Scope,
 };
 
 use serde::Deserialize;
@@ -37,12 +37,10 @@ struct TaskSectionIdPath {
 #[put("update")]
 pub async fn update_task_section(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     body: web::Json<TaskSection>,
     path: web::Path<TaskSectionIdPath>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     match sections::update_task_section(&state, &path.section_id, &user_id, &body).await {
         Ok(_) => Ok(HttpResponse::NoContent().finish()),
         Err(e) if e.error == "task-section-not-found" => Ok(HttpResponse::NotFound().json(e)),
@@ -56,12 +54,10 @@ pub async fn update_task_section(
 #[post("create")]
 pub async fn create_task_section(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     body: web::Json<sections::CreateTaskSectionData>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
-    ensure_section_access(&state, body.section_associated_id, user_id).await?;
+    ensure_section_access(&state, body.section_associated_id, *user_id).await?;
 
     let section_id = sections::create_task_section(&state, &body, true, &user_id).await?;
 
@@ -71,12 +67,10 @@ pub async fn create_task_section(
 #[patch("set-order")]
 pub async fn set_task_section_order(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     body: web::Json<sections::SetTaskSectionOrderData>,
     path: web::Path<TaskSectionIdPath>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     match sections::set_task_section_order(&state, &path.section_id, &user_id, &body).await {
         Ok(_) => Ok(HttpResponse::NoContent().finish()),
         Err(e) if e.error == "task-section-not-found" => Ok(HttpResponse::NotFound().json(e)),

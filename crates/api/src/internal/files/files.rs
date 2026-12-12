@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use actix_web::{
     get, patch,
     web::{self, Data},
-    HttpRequest, HttpResponse,
+    HttpResponse,
 };
 use serde::Deserialize;
 use sqlx::FromRow;
@@ -32,7 +32,7 @@ use laterite_core::{
 };
 
 use crate::error::{ErrorResponse, LateriteApiError};
-use crate::web_auth::get_user_id;
+use crate::web_auth::UserId;
 
 #[derive(FromRow)]
 struct VariantRow {
@@ -135,14 +135,12 @@ async fn attach_urls(state: &Data<AppState>, rows: &mut [JsonRow]) -> Result<(),
 #[get("")]
 pub async fn get_file(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<Uuid>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     let file_id = path.into_inner();
 
-    if let Err(e) = ensure_file_permission(&state, user_id, file_id, "read").await {
+    if let Err(e) = ensure_file_permission(&state, *user_id, file_id, "read").await {
         return Ok(match e.error.as_str() {
             "row-not-found" => HttpResponse::NotFound().json(LateriteError {
                 message: format!("File with ID '{file_id}' does not exist"),
@@ -226,11 +224,9 @@ struct FilesParams {
 #[get("")]
 pub async fn get_files(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     params: web::Query<FilesParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     let order_by = params.order_by.checked(Files::COLUMNS)?;
 
     let mut query = select_files(&state)
@@ -280,17 +276,17 @@ pub async fn get_files(
         };
 
         let can_read_all =
-            match has_permissions(user_id, &resource_ids, &["files:read"], &state).await {
+            match has_permissions(*user_id, &resource_ids, &["files:read"], &state).await {
                 Ok(v) => v,
                 Err(e) => return Ok(HttpResponse::InternalServerError().json(e)),
             };
 
         if !can_read_all {
-            query = query.filter(col("file_user_id").eq(user_id));
+            query = query.filter(col("file_user_id").eq(*user_id));
         }
     } else {
         // No associated_id: list the requesting user's own files
-        query = query.filter(col("file_user_id").eq(user_id));
+        query = query.filter(col("file_user_id").eq(*user_id));
     }
 
     if let Some(search) = params.search.as_deref().filter(|s| !s.is_empty()) {
@@ -318,20 +314,18 @@ pub struct SetFileParentBody {
 #[patch("parent")]
 pub async fn set_file_parent(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<Uuid>,
     body: web::Json<SetFileParentBody>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
-    let actor = match Actor::user(user_id) {
+    let actor = match Actor::user(*user_id) {
         Ok(v) => v,
         Err(e) => return Ok(e.error_response()),
     };
 
     let file_id = path.into_inner();
 
-    if let Err(e) = ensure_file_permission(&state, user_id, file_id, "update").await {
+    if let Err(e) = ensure_file_permission(&state, *user_id, file_id, "update").await {
         return Ok(match e.error.as_str() {
             "row-not-found" => HttpResponse::NotFound().json(LateriteError {
                 message: format!("File with ID '{file_id}' does not exist"),

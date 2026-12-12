@@ -4,10 +4,10 @@
 use actix_web::{
     get, put,
     web::{self, Data},
-    HttpRequest, HttpResponse,
+    HttpResponse,
 };
 
-use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::get_user_id};
+use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::UserId};
 use laterite_core::{
     entities::notifications::{
         list_user_notification_preferences, update_user_notification_preferences,
@@ -19,10 +19,8 @@ use laterite_core::{
 #[get("preferences")]
 pub async fn get_preferences(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     Ok(match list_user_notification_preferences(&state, &user_id).await {
         Ok(preferences) => HttpResponse::Ok().json(preferences),
         Err(e) => e.error_response(),
@@ -32,11 +30,9 @@ pub async fn get_preferences(
 #[put("preferences")]
 pub async fn update_preferences(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     body: web::Json<Vec<NotificationPreferenceUpdate>>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     Ok(match update_user_notification_preferences(&state, &user_id, &body).await {
         Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) if e.error == "invalid-notification-preference" => {

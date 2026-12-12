@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::get_user_id};
+use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::UserId};
 use actix_web::{
     get,
     web::{self, Data},
-    HttpRequest, HttpResponse,
+    HttpResponse,
 };
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
@@ -35,13 +35,11 @@ struct ProjectDeleteSummary {
 #[get("delete-summary")]
 pub async fn get_project_delete_summary(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<ProjectParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     if let Err(e) =
-        ensure_permissions(user_id, &[path.project_id], &["projects:delete"], &state).await
+        ensure_permissions(*user_id, &[path.project_id], &["projects:delete"], &state).await
     {
         return Ok(e.error_response());
     }

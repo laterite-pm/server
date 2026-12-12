@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::get_user_id};
+use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::UserId};
 use actix_web::{
     get, post,
     web::{self, Data},
-    HttpRequest, HttpResponse, Scope,
+    HttpResponse, Scope,
 };
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
@@ -46,17 +46,15 @@ struct DirectoriesParams {
 #[get("")]
 pub async fn get_directories(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     params: web::Query<DirectoriesParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     let resource_ids = match get_task_permission_associated_ids(&state, params.associated_id).await {
         Ok(ids) => ids,
         Err(e) => return Ok(HttpResponse::InternalServerError().json(e)),
     };
 
-    if let Err(e) = ensure_permissions(user_id, &resource_ids, &["files:read"], &state).await {
+    if let Err(e) = ensure_permissions(*user_id, &resource_ids, &["files:read"], &state).await {
         return Ok(e.error_response());
     }
 
@@ -104,11 +102,9 @@ struct DirectoryPathParams {
 #[get("{directory_id}/path")]
 pub async fn get_directory_path(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<DirectoryPathParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     let (associated_id,) = match Select::new("directories", &state)
         .column("directory_associated_id")
         .filter(col("directory_id").eq(path.directory_id))
@@ -130,7 +126,7 @@ pub async fn get_directory_path(
         Err(e) => return Ok(HttpResponse::InternalServerError().json(e)),
     };
 
-    if let Err(e) = ensure_permissions(user_id, &resource_ids, &["files:read"], &state).await {
+    if let Err(e) = ensure_permissions(*user_id, &resource_ids, &["files:read"], &state).await {
         return Ok(e.error_response());
     }
 
@@ -166,11 +162,9 @@ pub async fn get_directory_path(
 #[post("")]
 pub async fn create(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     body: web::Json<CreateDirectoryData>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     Ok(match create_directory(&state, &user_id, &body).await {
         Ok(directory_id) => HttpResponse::Ok().json(directory_id),
         Err(e) => match e.error.as_str() {

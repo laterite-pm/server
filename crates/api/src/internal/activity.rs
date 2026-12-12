@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::{error::LateriteApiError, web_auth::get_user_id};
+use crate::{error::LateriteApiError, web_auth::UserId};
 use actix_web::{
     get,
     web::{self, Data},
-    HttpRequest, HttpResponse, Scope,
+    HttpResponse, Scope,
 };
 use serde::Deserialize;
 use uuid::Uuid;
@@ -44,13 +44,11 @@ struct ActivityQuery {
 #[get("")]
 pub async fn query_activity(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     query: web::Query<ActivityQuery>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     if query.entity == "task" {
-        ensure_task_access(&state, Some(query.entity_id), user_id).await?;
+        ensure_task_access(&state, Some(query.entity_id), *user_id).await?;
     }
 
     let columns = query.columns.checked(ActivityLog::COLUMNS)?;
@@ -81,11 +79,9 @@ struct ActivityFeedParams {
 #[get("feed")]
 pub async fn activity_feed(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     params: web::Query<ActivityFeedParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     let limit = params.limit.unwrap_or(25);
     let offset = params.offset.unwrap_or(0);
 

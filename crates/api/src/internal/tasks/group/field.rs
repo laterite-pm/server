@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use crate::error::{ErrorResponse, LateriteApiError};
-use crate::web_auth::get_user_id;
+use crate::web_auth::UserId;
 use actix_web::{
     get,
     http::StatusCode,
     web::{self, Data},
-    HttpRequest, HttpResponse,
+    HttpResponse,
 };
 
 use chrono::Utc;
@@ -53,11 +53,10 @@ struct FieldGroupPath {
 #[get("")]
 pub async fn get_tasks_by_field(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<FieldGroupPath>,
     query: web::Query<GroupsQuery>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
     let field = groupable_field(&state, &user_id, &path).await?;
 
     let search = query.search_pattern();
@@ -160,12 +159,10 @@ struct FieldTasksPath {
 #[get("{group_id}")]
 pub async fn get_additional_field_tasks(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<FieldTasksPath>,
     query: web::Query<TasksQuery>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     let path = path.into_inner();
     let group_id = path.group_id;
     let path = FieldGroupPath {

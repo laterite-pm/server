@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::get_user_id};
+use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::UserId};
 use actix_web::{
     get, post, put,
     web::{self, Data},
-    HttpRequest, HttpResponse, Scope,
+    HttpResponse, Scope,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -36,13 +36,11 @@ struct RolesFilterParams {
 #[get("")]
 pub async fn get_roles(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     query: web::Query<RolesFilterParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     if let Err(e) = ensure_permissions(
-        user_id,
+        *user_id,
         query.role_associated_id.as_slice(),
         &["roles:read"],
         &state,
@@ -92,11 +90,9 @@ pub async fn get_roles(
 #[post("create")]
 pub async fn create_role(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     body: web::Json<roles::CreateRoleData>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     Ok(match roles::create_role(&state, &body, &user_id).await {
         Ok(role_id) => HttpResponse::Ok().json(json!({"role_id": role_id})),
         Err(e) => match e.error.as_str() {
@@ -116,11 +112,9 @@ struct RoleParams {
 #[get("permissions")]
 pub async fn get_role_permissions(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     query: web::Query<RoleParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     let permissions =
         roles::get_role_permissions(&state, &query.role_id, query.associated_id, &user_id).await;
 
@@ -136,12 +130,10 @@ pub async fn get_role_permissions(
 #[put("{role_id}/update")]
 pub async fn update_role(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<RoleParams>,
     body: web::Json<roles::UpdateRoleData>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     Ok(match roles::update_role(&state, &path.role_id, &body, &user_id).await {
         Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) => match e.error.as_str() {

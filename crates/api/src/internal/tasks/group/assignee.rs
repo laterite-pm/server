@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use crate::error::{ErrorResponse, LateriteApiError};
-use crate::web_auth::get_user_id;
+use crate::web_auth::UserId;
 use actix_web::{
     get,
     web::{self, Data},
-    HttpRequest, HttpResponse,
+    HttpResponse,
 };
 
 use log::error;
@@ -34,13 +34,11 @@ use super::{
 #[get("")]
 pub async fn get_tasks_by_assignee(
     state: Data<AppState>,
-    req: HttpRequest,
+    viewer_id: UserId,
     path: web::Path<GroupPath>,
     query: web::Query<GroupsQuery>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let viewer_id = get_user_id(&state, &req)?;
-
-    ensure_group_access(&state, &path.association_type, path.associated_id, viewer_id).await?;
+    ensure_group_access(&state, &path.association_type, path.associated_id, *viewer_id).await?;
 
     let search = query.search_pattern();
     let mut groups = match path.association_type {
@@ -173,13 +171,11 @@ struct AssigneeTasksPath {
 #[get("{user_id}")]
 pub async fn get_additional_assignee_tasks(
     state: Data<AppState>,
-    req: HttpRequest,
+    viewer_id: UserId,
     path: web::Path<AssigneeTasksPath>,
     query: web::Query<TasksQuery>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let viewer_id = get_user_id(&state, &req)?;
-
-    ensure_group_access(&state, &path.association_type, path.associated_id, viewer_id).await?;
+    ensure_group_access(&state, &path.association_type, path.associated_id, *viewer_id).await?;
 
     let user_id = parse_group_id(&path.user_id, "user")?;
 

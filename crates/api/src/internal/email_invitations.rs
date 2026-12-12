@@ -4,7 +4,7 @@
 use actix_web::{
     delete, post,
     web::{self, Data},
-    HttpRequest, HttpResponse, Scope,
+    HttpResponse, Scope,
 };
 use laterite_core::{
     entities::email_invitations,
@@ -15,7 +15,7 @@ use serde::Deserialize;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::get_user_id};
+use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::UserId};
 
 pub fn email_invitations_router() -> Scope {
     web::scope("/email-invitations")
@@ -58,20 +58,18 @@ async fn accept(
 #[post("create")]
 pub async fn create_email_invitation(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     body: web::Json<email_invitations::CreateEmailInvitationData>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
-    if let Err(e) = risk::ensure_invite_allowed(&state, user_id, 1).await {
+    if let Err(e) = risk::ensure_invite_allowed(&state, *user_id, 1).await {
         return Ok(e.error_response());
     }
 
-    Ok(match email_invitations::create_email_invitation(&state, &body, user_id).await {
+    Ok(match email_invitations::create_email_invitation(&state, &body, *user_id).await {
         Ok(invitation) => {
             RiskEvent {
                 event_type: RiskEventType::InviteSent,
-                user_id: Some(user_id),
+                user_id: Some(*user_id),
                 ip: None,
                 resource_id: Some(invitation.email_invitation_id),
                 meta: Some(json!({
@@ -101,22 +99,20 @@ struct EmailInvitationParams {
 #[post("{email_invitation_id}/resend")]
 async fn resend(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<EmailInvitationParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
-    if let Err(e) = risk::ensure_invite_allowed(&state, user_id, 1).await {
+    if let Err(e) = risk::ensure_invite_allowed(&state, *user_id, 1).await {
         return Ok(e.error_response());
     }
 
-    Ok(match email_invitations::resend_email_invitation(&state, path.email_invitation_id, user_id)
+    Ok(match email_invitations::resend_email_invitation(&state, path.email_invitation_id, *user_id)
         .await
     {
         Ok(invitation) => {
             RiskEvent {
                 event_type: RiskEventType::InviteSent,
-                user_id: Some(user_id),
+                user_id: Some(*user_id),
                 ip: None,
                 resource_id: Some(path.email_invitation_id),
                 meta: None,
@@ -136,12 +132,10 @@ async fn resend(
 #[delete("{email_invitation_id}")]
 async fn cancel(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<EmailInvitationParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
-    Ok(match email_invitations::cancel_email_invitation(&state, path.email_invitation_id, user_id)
+    Ok(match email_invitations::cancel_email_invitation(&state, path.email_invitation_id, *user_id)
         .await
     {
         Ok(()) => HttpResponse::NoContent().finish(),

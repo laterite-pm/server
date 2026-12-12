@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::get_user_id};
+use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::UserId};
 use actix_web::{
     post,
     web::{self, Data},
-    HttpRequest, HttpResponse, Scope,
+    HttpResponse, Scope,
 };
 use serde::Deserialize;
 use uuid::Uuid;
@@ -39,13 +39,11 @@ struct AssigneeQuery {
 #[post("query")]
 pub async fn query_task_assignee(
     state: Data<AppState>,
-    req: HttpRequest,
+    // Maybe use later for user that only have permissions to see their own projects
+    _user_id: UserId,
     body: web::Json<AssigneeQuery>,
     path: web::Path<QueryTaskCollaboratorsParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    // Maybe use later for user that only have permissions to see their own projects
-    let _user_id = get_user_id(&state, &req)?;
-
     let columns = body.columns.checked(UserProfiles::COLUMNS)?;
 
     Ok(match Select::new("users", &state)
@@ -89,12 +87,10 @@ struct SetTaskAssigneeBody {
 #[post("set")]
 pub async fn create_task_assignee(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     body: web::Json<SetTaskAssigneeBody>,
     path: web::Path<SetTaskAssigneeParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     Ok(match tasks::set_task_assignee(&state, &path.task_id, &user_id, &body.user_id).await {
         Ok(_) => HttpResponse::NoContent().finish(),
         Err(e) => {

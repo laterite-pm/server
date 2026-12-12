@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use crate::error::{ErrorResponse, LateriteApiError};
-use crate::web_auth::get_user_id;
+use crate::web_auth::UserId;
 use actix_web::{
     get,
     web::{self, Data},
-    HttpRequest, HttpResponse,
+    HttpResponse,
 };
 
 use log::error;
@@ -34,13 +34,11 @@ const SECTION_COLUMNS: [&str; 4] = [
 #[get("")]
 pub async fn get_tasks_by_section(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<GroupPath>,
     query: web::Query<GroupsQuery>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
-    ensure_group_access(&state, &path.association_type, path.associated_id, user_id).await?;
+    ensure_group_access(&state, &path.association_type, path.associated_id, *user_id).await?;
 
     let mut sections = match Select::new("task_sections", &state)
         .columns(SECTION_COLUMNS)
@@ -115,13 +113,11 @@ struct SectionTasksPath {
 #[get("{section_id}")]
 pub async fn get_additional_section_tasks(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<SectionTasksPath>,
     query: web::Query<TasksQuery>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
-    ensure_group_access(&state, &path.association_type, path.associated_id, user_id).await?;
+    ensure_group_access(&state, &path.association_type, path.associated_id, *user_id).await?;
 
     let tasks = match query
         .page(&state, section_tasks(

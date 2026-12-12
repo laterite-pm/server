@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::get_user_id};
+use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::UserId};
 use actix_web::{
     delete, get, patch, post,
     web::{self, Data},
-    HttpRequest, HttpResponse, Scope,
+    HttpResponse, Scope,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -38,11 +38,9 @@ struct PinsQuery {
 #[get("")]
 pub async fn get_pins(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     query: web::Query<PinsQuery>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     let columns = query.columns.checked(Pins::COLUMNS)?;
 
     Ok(match Select::new("pins", &state)
@@ -50,7 +48,7 @@ pub async fn get_pins(
         .limit(query.limit)
         .offset(query.offset)
         .filter(col("pin_type").eq(query.pin_type.clone()))
-        .filter(col("pin_user_id").eq(user_id))
+        .filter(col("pin_user_id").eq(*user_id))
         .order_by(vec!["pin_order_key".to_string(), "pin_id".to_string()])
         .collate("C".to_string())
         .join(Some(
@@ -77,11 +75,9 @@ struct AddPinBody {
 #[post("create")]
 pub async fn create_pin(
     app_data: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     body: web::Json<AddPinBody>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&app_data, &req)?;
-
     match pins::create_pin(
         &app_data,
         body.associated_id.clone(),
@@ -98,12 +94,10 @@ pub async fn create_pin(
 #[patch("{pin_id}/set-order")]
 pub async fn set_pin_order(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     body: web::Json<pins::SetPinOrderData>,
     path: web::Path<i32>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     let pin_id = path.into_inner();
 
     Ok(match pins::set_pin_order(&state, pin_id, &user_id, &body).await {
@@ -124,11 +118,9 @@ pub async fn set_pin_order(
 #[delete("{pin_id}")]
 pub async fn delete_pin(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<i32>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     Ok(match pins::delete_pin(&state, path.into_inner(), &user_id).await {
         Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) => match e.error.as_str() {

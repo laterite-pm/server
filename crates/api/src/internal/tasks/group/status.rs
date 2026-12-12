@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use crate::error::{ErrorResponse, LateriteApiError};
-use crate::web_auth::get_user_id;
+use crate::web_auth::UserId;
 use actix_web::{
     get,
     web::{self, Data},
-    HttpRequest, HttpResponse,
+    HttpResponse,
 };
 
 use log::error;
@@ -41,13 +41,11 @@ const STATUS_COLUMNS: [&str; 5] = [
 #[get("")]
 pub async fn get_tasks_by_status(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<GroupPath>,
     query: web::Query<GroupsQuery>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
-    ensure_group_access(&state, &path.association_type, path.associated_id, user_id).await?;
+    ensure_group_access(&state, &path.association_type, path.associated_id, *user_id).await?;
 
     let search = query.search_pattern();
     let mut groups = match path.association_type {
@@ -166,13 +164,11 @@ struct StatusTasksPath {
 #[get("{status_id}")]
 pub async fn get_additional_status_tasks(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<StatusTasksPath>,
     query: web::Query<TasksQuery>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
-    ensure_group_access(&state, &path.association_type, path.associated_id, user_id).await?;
+    ensure_group_access(&state, &path.association_type, path.associated_id, *user_id).await?;
 
     let status_id = parse_group_id(&path.status_id, "status")?;
 

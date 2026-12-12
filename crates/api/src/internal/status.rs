@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use crate::error::{ErrorResponse, LateriteApiError};
-use crate::web_auth::get_user_id;
+use crate::web_auth::UserId;
 use actix_web::{
     delete, get, post, put,
     web::{self, Data},
-    HttpRequest, HttpResponse, Scope,
+    HttpResponse, Scope,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -67,13 +67,11 @@ struct CreateStatusBody {
 #[get("")]
 pub async fn get_statuses(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     query: web::Query<StatusesQuery>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     if let Err(e) =
-        ensure_permissions(user_id, &[query.associated_id], &["fields:read"], &state).await
+        ensure_permissions(*user_id, &[query.associated_id], &["fields:read"], &state).await
     {
         return Ok(e.error_response());
     }
@@ -101,11 +99,9 @@ pub async fn get_statuses(
 #[post("create")]
 pub async fn create_status(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     body: web::Json<CreateStatusBody>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     Ok(match status::create_status(
         &state,
         body.status_type.clone(),
@@ -125,12 +121,10 @@ pub async fn create_status(
 #[put("update")]
 pub async fn update_status(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     body: web::Json<status::Status>,
     path: web::Path<StatusParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     Ok(match status::update_status(&state, &path.status_id, &user_id, &body).await {
         Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) => {
@@ -149,11 +143,9 @@ pub async fn update_status(
 #[delete("")]
 pub async fn delete_status(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<StatusParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     Ok(match status::delete_status(&state, &path.status_id, &user_id, true).await {
         Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) => {

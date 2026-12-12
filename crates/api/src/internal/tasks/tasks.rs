@@ -8,11 +8,11 @@ use crate::internal::tasks::{
     assignee::task_assignee_router, collaborators::task_collaborators_router, task_events_router,
     task_group_router, task_sections_router, task_stats_router,
 };
-use crate::web_auth::get_user_id;
+use crate::web_auth::UserId;
 use actix_web::{
     get, patch, post, put,
     web::{self, Data},
-    HttpRequest, HttpResponse, Scope,
+    HttpResponse, Scope,
 };
 use chrono::{DateTime, Utc};
 use laterite_core::database::tables::{Table, Tasks};
@@ -106,28 +106,26 @@ fn due_filter(from: Option<DateTime<Utc>>, to: Option<DateTime<Utc>>) -> String 
 #[get("")]
 pub async fn query_tasks(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     query: web::Query<TasksQuery>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     let columns = query.columns.checked(Tasks::COLUMNS)?;
     let order_by = query.order_by.checked(Tasks::COLUMNS)?;
 
-    let associated_id = query.associated_id.unwrap_or(user_id);
+    let associated_id = query.associated_id.unwrap_or(*user_id);
     let mut filter_by_collaborator = false;
 
     match query.association_type.as_deref() {
         None | Some("assignee") | Some("user") => {
-            ensure_own_resource(&state, associated_id, user_id).await?;
+            ensure_own_resource(&state, associated_id, *user_id).await?;
         }
         Some("project") => {
-            ensure_project_access(&state, associated_id, user_id).await?;
+            ensure_project_access(&state, associated_id, *user_id).await?;
             filter_by_collaborator =
-                !has_permissions(user_id, &[associated_id], &["tasks:read"], &state).await?;
+                !has_permissions(*user_id, &[associated_id], &["tasks:read"], &state).await?;
         }
         Some("task") => {
-            ensure_task_access(&state, Some(associated_id), user_id).await?;
+            ensure_task_access(&state, Some(associated_id), *user_id).await?;
         }
         Some(other) => {
             return Ok(HttpResponse::BadRequest().json(LateriteError {
@@ -178,7 +176,7 @@ pub async fn query_tasks(
                 .filter(
                     col("task_association_associated_id")
                         .table("viewer_assoc")
-                        .eq(user_id),
+                        .eq(*user_id),
                 ),
         ));
     }
@@ -243,12 +241,10 @@ pub async fn query_tasks(
 #[post("create")]
 pub async fn create_task(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     body: web::Json<tasks::CreateTaskData>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
-    match tasks::create_task(&state, &body, user_id).await {
+    match tasks::create_task(&state, &body, *user_id).await {
         Ok(task_id) => Ok(HttpResponse::Ok().json(json!({"task_id": task_id}))),
         Err(e) if matches!(e.error.as_str(), "project-not-found" | "task-not-found") => {
             Ok(HttpResponse::NotFound().json(e))
@@ -261,12 +257,10 @@ pub async fn create_task(
 #[patch("set-order")]
 pub async fn set_task_order(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     body: web::Json<tasks::SetTaskOrderData>,
     path: web::Path<TaskIdPath>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     match tasks::set_task_order(&state, &path.task_id, &user_id, &body).await {
         Ok(_) => Ok(HttpResponse::NoContent().finish()),
         Err(e) if matches!(e.error.as_str(), "task-not-found" | "task-association-not-found") => {
@@ -285,12 +279,10 @@ struct SetTaskStatusParams {
 #[patch("set-status")]
 pub async fn set_task_status(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<TaskIdPath>,
     params: web::Query<SetTaskStatusParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     match tasks::set_task_status(
         &state,
         &path.task_id,
@@ -327,13 +319,11 @@ struct SetTaskFieldBody {
 #[patch("set-field")]
 pub async fn set_task_field(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<TaskIdPath>,
     params: web::Query<SetTaskFieldParams>,
     body: web::Json<SetTaskFieldBody>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     match tasks::set_task_field(
         &state,
         &path.task_id,
@@ -369,12 +359,10 @@ struct SetTaskDueParams {
 #[patch("set-due")]
 pub async fn set_task_due(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<TaskIdPath>,
     body: web::Json<SetTaskDueParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     match tasks::set_task_due(
         &state,
         &path.task_id,
@@ -402,13 +390,11 @@ struct TaskQuery {
 #[get("")]
 pub async fn get_task(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     query: web::Query<TaskQuery>,
     path: web::Path<TaskIdPath>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
-    if let Err(e) = ensure_task_access(&state, Some(path.task_id), user_id).await {
+    if let Err(e) = ensure_task_access(&state, Some(path.task_id), *user_id).await {
         return Ok(e.error_response());
     }
 
@@ -495,13 +481,11 @@ struct SubtasksQuery {
 #[get("subtasks")]
 pub async fn get_task_subtasks(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     query: web::Query<SubtasksQuery>,
     path: web::Path<TaskIdPath>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
-    if let Err(e) = ensure_task_access(&state, Some(path.task_id), user_id).await {
+    if let Err(e) = ensure_task_access(&state, Some(path.task_id), *user_id).await {
         return Ok(e.error_response());
     }
 
@@ -614,12 +598,10 @@ pub async fn get_task_subtasks(
 #[put("update")]
 pub async fn update_task(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     body: web::Json<tasks::Task>,
     path: web::Path<TaskIdPath>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     match tasks::update_task(&state, &path.task_id, &user_id, &body).await {
         Ok(_) => Ok(HttpResponse::NoContent().finish()),
         Err(e) if e.error == "task-not-found" => Ok(HttpResponse::NotFound().json(e)),
@@ -633,15 +615,13 @@ pub async fn update_task(
 #[patch("trash")]
 pub async fn trash_task(
     app_data: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<TaskIdPath>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&app_data, &req)?;
-
     match tasks::trash_task(
         &app_data,
         &path.task_id,
-        user_id,
+        *user_id,
         tasks::TrashTaskOptions::Trash,
     )
     .await
@@ -655,15 +635,13 @@ pub async fn trash_task(
 #[patch("restore")]
 pub async fn restore_task(
     app_data: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<TaskIdPath>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&app_data, &req)?;
-
     match tasks::trash_task(
         &app_data,
         &path.task_id,
-        user_id,
+        *user_id,
         tasks::TrashTaskOptions::Restore,
     )
     .await
@@ -677,11 +655,9 @@ pub async fn restore_task(
 #[patch("close")]
 pub async fn close_task(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<TaskIdPath>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     match tasks::set_task_closed(&state, &path.task_id, true, &user_id).await {
         Ok(_) => Ok(HttpResponse::NoContent().finish()),
         Err(e) if e.error == "task-not-found" => Ok(HttpResponse::NotFound().json(e)),
@@ -692,11 +668,9 @@ pub async fn close_task(
 #[patch("unclose")]
 pub async fn unclose_task(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<TaskIdPath>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     match tasks::set_task_closed(&state, &path.task_id, false, &user_id).await {
         Ok(_) => Ok(HttpResponse::NoContent().finish()),
         Err(e) if e.error == "task-not-found" => Ok(HttpResponse::NotFound().json(e)),

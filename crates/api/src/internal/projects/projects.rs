@@ -8,12 +8,12 @@ use crate::{
         delete_summary::get_project_delete_summary, fields::project_fields_router,
         overview::get_project_overview,
     },
-    web_auth::get_user_id,
+    web_auth::UserId,
 };
 use actix_web::{
     get, patch, post, put,
     web::{self, Data},
-    HttpRequest, HttpResponse, Scope,
+    HttpResponse, Scope,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -70,11 +70,9 @@ struct ProjectsQuery {
 #[get("query")]
 pub async fn query_projects(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     query: web::Query<ProjectsQuery>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     let columns = query.columns.checked(Projects::COLUMNS)?;
     let order_by = query.order_by.checked(Projects::COLUMNS)?;
 
@@ -173,7 +171,7 @@ pub async fn query_projects(
         select = select.filter(col("project_id").table("projects").not_in(&exclude_ids));
     }
 
-    if !has_permissions(user_id, &[], &["projects:read"], &state)
+    if !has_permissions(*user_id, &[], &["projects:read"], &state)
         .await
         .unwrap_or(false)
     {
@@ -185,7 +183,7 @@ pub async fn query_projects(
             )
             .columns(Vec::<&str>::new())
             .filter(col("project_association_type").eq("user"))
-            .filter(col("project_association_associated_id").eq(user_id)),
+            .filter(col("project_association_associated_id").eq(*user_id)),
         ));
     }
 
@@ -226,13 +224,11 @@ struct ProjectQuery {
 #[get("query")]
 pub async fn query_project(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     query: web::Query<ProjectQuery>,
     path: web::Path<ProjectParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
-    if let Err(e) = ensure_project_access(&state, path.project_id, user_id).await {
+    if let Err(e) = ensure_project_access(&state, path.project_id, *user_id).await {
         return Ok(e.error_response());
     }
 
@@ -265,7 +261,7 @@ pub async fn query_project(
                     .filter(col("page_associated_id").eq(path.project_id))
                     .filter_group(or(&[
                         col("page_visibility").eq(1),
-                        col("page_user_id").eq(user_id),
+                        col("page_user_id").eq(*user_id),
                     ]))
                     .order_by(vec!["page_order_key".to_string()])
                     .collate("C".to_string())
@@ -295,11 +291,9 @@ pub async fn query_project(
 #[post("create")]
 pub async fn create_project(
     app_data: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     body: web::Json<projects::CreateProjectData>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&app_data, &req)?;
-
     Ok(match projects::create_project(&app_data, &user_id, &body).await {
         Ok(project_id) => HttpResponse::Ok().json(json!({"project_id": project_id})),
         Err(e) => e.error_response(),
@@ -309,12 +303,10 @@ pub async fn create_project(
 #[put("update")]
 pub async fn update_project(
     app_data: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     body: web::Json<projects::Project>,
     path: web::Path<ProjectParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&app_data, &req)?;
-
     Ok(match projects::update_project(&app_data, &path.project_id, &user_id, &body).await {
         Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) => {
@@ -330,15 +322,13 @@ pub async fn update_project(
 #[patch("archive")]
 pub async fn archive_project(
     app_data: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<ProjectParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&app_data, &req)?;
-
     Ok(match projects::archive_project(
         &app_data,
         &path.project_id,
-        user_id,
+        *user_id,
         projects::ArchiveProjectOptions::Archive,
     )
     .await
@@ -357,15 +347,13 @@ pub async fn archive_project(
 #[patch("unarchive")]
 pub async fn unarchive_project(
     app_data: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<ProjectParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&app_data, &req)?;
-
     Ok(match projects::archive_project(
         &app_data,
         &path.project_id,
-        user_id,
+        *user_id,
         projects::ArchiveProjectOptions::Unarchive,
     )
     .await
@@ -384,12 +372,10 @@ pub async fn unarchive_project(
 #[patch("trash")]
 pub async fn trash_project(
     app_data: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<ProjectParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&app_data, &req)?;
-
-    let actor = match Actor::user(user_id) {
+    let actor = match Actor::user(*user_id) {
         Ok(v) => v,
         Err(e) => return Ok(e.error_response()),
     };
@@ -416,12 +402,10 @@ pub async fn trash_project(
 #[patch("restore")]
 pub async fn restore_project(
     app_data: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<ProjectParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&app_data, &req)?;
-
-    let actor = match Actor::user(user_id) {
+    let actor = match Actor::user(*user_id) {
         Ok(v) => v,
         Err(e) => return Ok(e.error_response()),
     };

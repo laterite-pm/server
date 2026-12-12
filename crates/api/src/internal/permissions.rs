@@ -1,18 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::{error::LateriteApiError, web_auth::get_user_id};
+use crate::{error::LateriteApiError, web_auth::UserId};
 use actix_web::{
     get,
-    web::{self, Data, Query},
-    HttpRequest, HttpResponse, Scope,
+    web::{self, Query},
+    HttpResponse, Scope,
 };
 use serde::{Deserialize, Serialize, Serializer};
 
-use laterite_core::{
-    permissions::{project_scoped_permissions, SCOPED_PERMISSIONS},
-    AppState,
-};
+use laterite_core::permissions::{project_scoped_permissions, SCOPED_PERMISSIONS};
 
 pub fn permissions_router() -> Scope {
     web::scope("permissions").service(get_permissions)
@@ -48,12 +45,9 @@ impl Serialize for GroupedPermissions<'_> {
 
 #[get("")]
 pub async fn get_permissions(
-    state: Data<AppState>,
     params: Query<GetPermissionsParams>,
-    req: HttpRequest,
+    _user_id: UserId,
 ) -> Result<HttpResponse, LateriteApiError> {
-    get_user_id(&state, &req)?;
-
     let scoped: Vec<(&str, Vec<&str>)> = match params.scope {
         Some(GetPermissionsScope::Project) => project_scoped_permissions(),
         _ => SCOPED_PERMISSIONS

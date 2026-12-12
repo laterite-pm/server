@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::{error::LateriteApiError, web_auth::get_user_id};
+use crate::{error::LateriteApiError, web_auth::UserId};
 use actix_web::{
     get,
     web::{self, Data},
-    HttpRequest, HttpResponse, Scope,
+    HttpResponse, Scope,
 };
 
 mod themes;
@@ -23,10 +23,8 @@ pub fn config_router() -> Scope {
 #[get("")]
 pub async fn get_config(
     state: Data<AppState>,
-    req: HttpRequest,
+    _user_id: UserId,
 ) -> Result<HttpResponse, LateriteApiError> {
-    get_user_id(&state, &req)?;
-
     Ok(HttpResponse::Ok().json(json!({
         "projects": {
             "allow_public_projects": state.config.projects.allow_public_projects,

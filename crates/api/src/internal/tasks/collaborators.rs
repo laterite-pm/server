@@ -4,11 +4,11 @@
 use std::collections::HashSet;
 
 use crate::error::{ErrorResponse, LateriteApiError};
-use crate::web_auth::get_user_id;
+use crate::web_auth::UserId;
 use actix_web::{
     delete, get, post,
     web::{self, Data},
-    HttpRequest, HttpResponse, Scope,
+    HttpResponse, Scope,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -45,13 +45,11 @@ struct TaskCollaboratorsQuery {
 #[get("")]
 pub async fn get_task_collaborators(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     query: web::Query<TaskCollaboratorsQuery>,
     path: web::Path<TaskCollaboratorsParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
-    ensure_task_access(&state, Some(path.task_id), user_id).await?;
+    ensure_task_access(&state, Some(path.task_id), *user_id).await?;
 
     let columns = query.columns.checked(UserProfiles::COLUMNS)?;
     let include_user_id = columns.iter().any(|c| c == "user_id");
@@ -127,13 +125,11 @@ struct CreateTaskCollaboratorsData {
 #[post("create")]
 pub async fn create_task_collaborators(
     app_data: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     body: web::Json<CreateTaskCollaboratorsData>,
     path: web::Path<CreateTaskCollaboratorsParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&app_data, &req)?;
-
-    Ok(match tasks::TaskCollaborators::new(path.task_id, user_id, body.user_ids.clone())
+    Ok(match tasks::TaskCollaborators::new(path.task_id, *user_id, body.user_ids.clone())
         .activity_log()
         .ensure_permission()
         .create(&app_data)
@@ -163,12 +159,10 @@ struct DeleteTaskCollaboratorsData {
 #[delete("")]
 pub async fn delete_task_collaborators(
     app_data: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     body: web::Json<DeleteTaskCollaboratorsData>,
     path: web::Path<DeleteTaskCollaboratorsParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&app_data, &req)?;
-
     Ok(match tasks::delete_task_collaborators(&app_data, &path.task_id, &user_id, &body.user_ids).await {
         Ok(()) => HttpResponse::NoContent().finish(),
         Err(e) => {

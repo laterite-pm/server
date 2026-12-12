@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use crate::error::{ErrorResponse, LateriteApiError};
-use crate::web_auth::get_user_id;
+use crate::web_auth::UserId;
 use actix_web::{
     delete, get,
     web::{self, Data},
-    HttpRequest, HttpResponse, Scope,
+    HttpResponse, Scope,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -44,12 +44,10 @@ struct ProjectCollaboratorsData {
 #[delete("")]
 pub async fn delete_project_collaborators(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     body: web::Json<ProjectCollaboratorsData>,
     path: web::Path<ProjectCollaboratorsParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     Ok(match projects::delete_project_collaborators(
         &state,
         &path.project_id,
@@ -82,14 +80,12 @@ struct ProjectCollaboratorsQuery {
 #[get("")]
 pub async fn get_project_collaborators(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     query: web::Query<ProjectCollaboratorsQuery>,
     path: web::Path<ProjectCollaboratorsParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     if let Err(e) = ensure_permissions(
-        user_id,
+        *user_id,
         &[path.project_id],
         &[
             "projects:view-collaborators",
@@ -198,14 +194,12 @@ pub async fn get_project_collaborators(
 #[get("indirect")]
 pub async fn get_indirect_project_collaborators(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     query: web::Query<ProjectCollaboratorsQuery>,
     path: web::Path<ProjectCollaboratorsParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     if let Err(e) = ensure_permissions(
-        user_id,
+        *user_id,
         &[path.project_id],
         &[
             "projects:view-collaborators",

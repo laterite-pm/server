@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::get_user_id};
+use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::UserId};
 use actix_web::{
     post,
     web::{self, Data},
-    HttpRequest, HttpResponse,
+    HttpResponse,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -25,12 +25,10 @@ struct ImportProjectBody {
 #[post("projects")]
 pub async fn import_project(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     body: web::Json<ImportProjectBody>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
-    let actor = match Actor::user(user_id) {
+    let actor = match Actor::user(*user_id) {
         Ok(v) => v,
         Err(e) => return Ok(e.error_response()),
     };

@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use crate::error::{ErrorResponse, LateriteApiError};
-use crate::web_auth::get_user_id;
+use crate::web_auth::UserId;
 use actix_web::{
     delete, get, post, put,
     web::{self, Data},
-    HttpRequest, HttpResponse, Scope,
+    HttpResponse, Scope,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -62,12 +62,10 @@ struct ProjectFieldOptionParams {
 #[get("")]
 pub async fn get_project_fields(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<ProjectFieldsParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
-    if let Err(e) = ensure_permissions(user_id, &[path.project_id], &["fields:read"], &state).await
+    if let Err(e) = ensure_permissions(*user_id, &[path.project_id], &["fields:read"], &state).await
     {
         return Ok(e.error_response());
     }
@@ -110,12 +108,10 @@ pub async fn get_project_fields(
 #[post("create")]
 pub async fn create_project_field(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     body: web::Json<fields::CreateFieldData>,
     path: web::Path<ProjectFieldsParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     Ok(match fields::create_field(&state, "project", &path.project_id, &body, &user_id).await {
         Ok(field_id) => HttpResponse::Ok().json(json!({"field_id": field_id})),
         Err(e) => match e.error.as_str() {
@@ -128,12 +124,10 @@ pub async fn create_project_field(
 #[put("update")]
 pub async fn update_project_field(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     body: web::Json<fields::UpdateFieldData>,
     path: web::Path<ProjectFieldParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     Ok(match fields::update_field(
         &state,
         &path.field_id,
@@ -156,11 +150,9 @@ pub async fn update_project_field(
 #[delete("")]
 pub async fn delete_project_field(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<ProjectFieldParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     Ok(match fields::delete_field(
         &state,
         &path.field_id,
@@ -181,12 +173,10 @@ pub async fn delete_project_field(
 #[post("create")]
 pub async fn create_project_field_option(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     body: web::Json<options::CreateFieldOptionData>,
     path: web::Path<ProjectFieldParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     Ok(match options::create_field_option(
         &state,
         "project",
@@ -209,12 +199,10 @@ pub async fn create_project_field_option(
 #[put("{option_id}/update")]
 pub async fn update_project_field_option(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     body: web::Json<options::UpdateFieldOptionData>,
     path: web::Path<ProjectFieldOptionParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     Ok(match options::update_field_option(
         &state,
         "project",
@@ -238,11 +226,9 @@ pub async fn update_project_field_option(
 #[delete("{option_id}")]
 pub async fn delete_project_field_option(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<ProjectFieldOptionParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     Ok(match options::delete_field_option(
         &state,
         "project",

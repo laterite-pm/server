@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::{error::LateriteApiError, web_auth::get_user_id};
+use crate::{error::LateriteApiError, web_auth::UserId};
 use actix_web::{
     get,
     web::{self, Data},
-    HttpRequest, HttpResponse, Scope,
+    HttpResponse, Scope,
 };
 use laterite_core::{utils::error::LateriteError, AppState};
 use chrono::{Duration, Utc};
@@ -36,11 +36,9 @@ struct TaskStatsResponse {
 #[get("")]
 pub async fn get_task_stats(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     params: web::Query<TaskStatsParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     let days = params.days.unwrap_or(10);
 
     if !(1..=90).contains(&days) {
@@ -57,7 +55,7 @@ pub async fn get_task_stats(
 
     Ok(match laterite_stats::get_task_series(
         &state,
-        StatsScope::User(user_id),
+        StatsScope::User(*user_id),
         params.metric,
         today - Duration::days(days * 2 - 1),
         today + Duration::days(1),
@@ -87,11 +85,9 @@ struct DueTasksResponse {
 #[get("due")]
 pub async fn get_due_tasks(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     params: web::Query<DueTasksParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     let days = params.days.unwrap_or(7);
 
     if !(1..=90).contains(&days) {
@@ -108,7 +104,7 @@ pub async fn get_due_tasks(
 
     Ok(match laterite_stats::count_due_tasks(
         &state,
-        StatsScope::User(user_id),
+        StatsScope::User(*user_id),
         today,
         today + Duration::days(days),
     )

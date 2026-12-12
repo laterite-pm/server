@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::get_user_id};
+use crate::{error::{ErrorResponse, LateriteApiError}, web_auth::UserId};
 use actix_web::{
     get,
     web::{self, Data},
-    HttpRequest, HttpResponse,
+    HttpResponse,
 };
 use chrono::{Duration, Utc};
 use serde::{Deserialize, Serialize};
@@ -45,12 +45,10 @@ struct ProjectOverview {
 #[get("overview")]
 pub async fn get_project_overview(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<ProjectParams>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
-    if let Err(e) = ensure_project_access(&state, path.project_id, user_id).await {
+    if let Err(e) = ensure_project_access(&state, path.project_id, *user_id).await {
         return Ok(e.error_response());
     }
 

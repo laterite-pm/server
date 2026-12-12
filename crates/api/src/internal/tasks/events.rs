@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::{error::LateriteApiError, web_auth::get_user_id};
+use crate::{error::LateriteApiError, web_auth::UserId};
 use actix_web::{
     post,
     web::{self, Data},
-    HttpRequest, HttpResponse, Scope,
+    HttpResponse, Scope,
 };
 
 use chrono::{DateTime, Utc};
@@ -43,12 +43,10 @@ struct CreateTaskEventsBody {
 #[post("schedule")]
 pub async fn schedule_task_events(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<CreateTaskEventsPath>,
     body: web::Json<CreateTaskEventsBody>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     let events = body
         .events
         .iter()
@@ -67,7 +65,7 @@ pub async fn schedule_task_events(
         .collect::<Vec<planner::CreatePlannerEventData>>();
 
     for event in events {
-        match planner::create_planner_event(&state, &event, user_id).await {
+        match planner::create_planner_event(&state, &event, *user_id).await {
             Ok(_) => (),
             Err(e) => {
                 return Ok(HttpResponse::InternalServerError().json(e));

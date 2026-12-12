@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use crate::error::LateriteApiError;
-use crate::web_auth::get_user_id;
+use crate::web_auth::UserId;
 use actix_web::{
     get, patch, post, put,
     web::{self, Data},
-    HttpRequest, HttpResponse, Scope,
+    HttpResponse, Scope,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -58,14 +58,12 @@ struct CommentsQuery {
 #[get("")]
 pub async fn get_comments(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     query: web::Query<CommentsQuery>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     match query.association_type {
         CommentAssociationType::Task => {
-            ensure_task_access(&state, Some(query.associated_id), user_id).await?;
+            ensure_task_access(&state, Some(query.associated_id), *user_id).await?;
         }
     }
 
@@ -92,12 +90,10 @@ pub async fn get_comments(
 #[post("create")]
 pub async fn create_comment(
     app_data: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     body: web::Json<comments::CreateCommentData>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&app_data, &req)?;
-
-    match comments::create_comment(&app_data, &body, user_id).await {
+    match comments::create_comment(&app_data, &body, *user_id).await {
         Ok(v) => Ok(HttpResponse::Ok().json(json!({"comment_id": v}))),
         Err(e) if e.error == "task-not-found" => Ok(HttpResponse::NotFound().json(e)),
         Err(e) => Err(e.into()),
@@ -107,12 +103,10 @@ pub async fn create_comment(
 #[put("update")]
 pub async fn update_comment(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     body: web::Json<comments::UpdateCommentData>,
     path: web::Path<CommentIdPath>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     match comments::update_comment(&state, &path.comment_id, &user_id, &body).await {
         Ok(_) => Ok(HttpResponse::NoContent().finish()),
         Err(e) if e.error == "comment-not-found" => Ok(HttpResponse::NotFound().json(e)),
@@ -124,11 +118,9 @@ pub async fn update_comment(
 #[patch("trash")]
 pub async fn trash_comment(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<CommentIdPath>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     match comments::trash_comment(
         &state,
         &path.comment_id,
@@ -146,11 +138,9 @@ pub async fn trash_comment(
 #[patch("restore")]
 pub async fn restore_comment(
     state: Data<AppState>,
-    req: HttpRequest,
+    user_id: UserId,
     path: web::Path<CommentIdPath>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let user_id = get_user_id(&state, &req)?;
-
     match comments::trash_comment(
         &state,
         &path.comment_id,
