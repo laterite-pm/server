@@ -12,10 +12,14 @@ use crate::{
     entities::activity::{ActivityLogEntity, CreateActivityLogData},
     actor::Actor,
     entities::comments::CommentAssociationType,
-    database::query::Insert,
+    database::query::{col, Insert, Select},
     editor::get_editor_mentions,
     entities::notifications::{Notification, NotificationPayloadColor, NotificationType},
-    entities::tasks::{get_task_collaborators, TaskCollaborators},
+    entities::tasks::{
+        ensure_task_access, get_task_collaborators, get_task_permission_associated_ids,
+        task_exists, TaskCollaborators,
+    },
+    entities::users::ensure_permissions,
     utils::error::LateriteError,
     AppState,
 };
@@ -39,6 +43,40 @@ pub async fn create_comment(
     data: &CreateCommentData,
     user_id: Uuid,
 ) -> Result<Uuid, LateriteError> {
+    let notification_mentions: Vec<Uuid> = get_editor_mentions(&data.comment_body)
+        .iter()
+        .filter_map(|m| Uuid::from_str(&m.user_id).ok())
+        .filter(|id| *id != user_id)
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+
+    let (mut collaborators, new_collaborators) = match data.comment_association_type {
+        CommentAssociationType::Task => {
+            task_exists(state, data.comment_associated_id).await?;
+            ensure_task_access(state, Some(data.comment_associated_id), user_id).await?;
+
+            let resource_ids =
+                get_task_permission_associated_ids(state, data.comment_associated_id).await?;
+            ensure_permissions(user_id, &resource_ids, &["tasks:comment"], state).await?;
+
+            let collaborators = get_task_collaborators(state, &data.comment_associated_id).await?;
+            let new_collaborators: Vec<Uuid> = notification_mentions
+                .iter()
+                .copied()
+                .filter(|id| !collaborators.contains(id))
+                .collect();
+
+            // Mentioning a non-collaborator adds them to the task, which grants
+            // read access and therefore requires `tasks:update`.
+            if !new_collaborators.is_empty() {
+                ensure_permissions(user_id, &resource_ids, &["tasks:update"], state).await?;
+            }
+
+            (collaborators, new_collaborators)
+        }
+    };
+
     let mut insert = Insert::new("comments", state)
         .entity_column("comment_id")
         .set(
@@ -67,31 +105,42 @@ pub async fn create_comment(
     .insert(state)
     .await?;
 
-    let notification_mentions: Vec<Uuid> = get_editor_mentions(&data.comment_body)
-        .iter()
-        .filter_map(|m| Uuid::from_str(&m.user_id).ok())
-        .filter(|id| *id != user_id)
-        .collect::<HashSet<_>>()
-        .into_iter()
-        .collect();
-
     let mut notification_receivers = match data.comment_association_type {
         CommentAssociationType::Task => {
-            let mut collaborators =
-                get_task_collaborators(state, &data.comment_associated_id).await?;
-
             collaborators.retain(|id| *id != user_id);
 
-            if !notification_mentions.is_empty() {
+            if !new_collaborators.is_empty() {
                 TaskCollaborators::new(
                     data.comment_associated_id,
                     user_id,
-                    notification_mentions.clone(),
+                    new_collaborators.clone(),
                 )
                 .mentioned_in(comment.comment_id)
                 .silent()
                 .create(state)
                 .await?;
+
+                // Users added as collaborators through a comment mention get
+                // `tasks:comment` on that task so they can reply. Written directly
+                // instead of through `grant_permissions`, which requires
+                // `users:grant-permissions`.
+                for mentioned_id in &new_collaborators {
+                    let already_granted = Select::new("user_permissions", state)
+                        .filter(col("user_id").eq(*mentioned_id))
+                        .filter(col("permission").eq("tasks:comment"))
+                        .filter(col("resource_id").eq(data.comment_associated_id))
+                        .exists()
+                        .await?;
+
+                    if !already_granted {
+                        Insert::new("user_permissions", state)
+                            .set("user_id", *mentioned_id)
+                            .set("permission", "tasks:comment")
+                            .set("resource_id", data.comment_associated_id)
+                            .execute()
+                            .await?;
+                    }
+                }
             }
 
             collaborators

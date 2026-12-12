@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::error::{ErrorResponse, LateriteApiError};
+use crate::error::LateriteApiError;
 use crate::web_auth::get_user_id;
 use actix_web::{
     get, patch, post, put,
@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 use laterite_core::database::tables::{Comments, Table};
 use laterite_core::{
-    entities::comments,
+    entities::comments::{self, CommentAssociationType},
     database::{
         query::{col, Join, Order, Select},
         query_v1::JsonRow,
@@ -46,7 +46,7 @@ struct CommentIdPath {
 #[derive(Deserialize)]
 struct CommentsQuery {
     associated_id: Uuid,
-    association_type: String,
+    association_type: CommentAssociationType,
     columns: Columns,
     limit: Option<u32>,
     offset: Option<u32>,
@@ -63,32 +63,30 @@ pub async fn get_comments(
 ) -> Result<HttpResponse, LateriteApiError> {
     let user_id = get_user_id(&state, &req)?;
 
-    if query.association_type == "task" {
-        if let Err(e) = ensure_task_access(&state, Some(query.associated_id), user_id).await {
-            return Ok(e.error_response());
+    match query.association_type {
+        CommentAssociationType::Task => {
+            ensure_task_access(&state, Some(query.associated_id), user_id).await?;
         }
     }
 
     let columns = query.columns.checked(Comments::COLUMNS)?;
     let order_by = query.order_by.checked(Comments::COLUMNS)?;
 
-    Ok(match Select::new("comments", &state)
+    let comments = Select::new("comments", &state)
         .columns(columns)
         .join(Some(
             Join::left("users", "comment_user_id", "user_id").columns(["first_name", "last_name"]),
         ))
         .filter(col("comment_associated_id").eq(query.associated_id))
-        .filter(col("comment_association_type").eq(query.association_type.clone()))
+        .filter(col("comment_association_type").eq(query.association_type.as_str()))
         .order_by(order_by)
         .order(query.order)
         .limit(query.limit)
         .offset(query.offset)
         .fetch_all::<JsonRow>()
-        .await
-    {
-        Ok(d) => HttpResponse::Ok().json(d),
-        Err(e) => HttpResponse::InternalServerError().json(e),
-    })
+        .await?;
+
+    Ok(HttpResponse::Ok().json(comments))
 }
 
 #[post("create")]
@@ -99,10 +97,11 @@ pub async fn create_comment(
 ) -> Result<HttpResponse, LateriteApiError> {
     let user_id = get_user_id(&app_data, &req)?;
 
-    Ok(match comments::create_comment(&app_data, &body, user_id).await {
-        Ok(v) => HttpResponse::Ok().json(json!({"comment_id": v})),
-        Err(e) => HttpResponse::InternalServerError().json(e),
-    })
+    match comments::create_comment(&app_data, &body, user_id).await {
+        Ok(v) => Ok(HttpResponse::Ok().json(json!({"comment_id": v}))),
+        Err(e) if e.error == "task-not-found" => Ok(HttpResponse::NotFound().json(e)),
+        Err(e) => Err(e.into()),
+    }
 }
 
 #[put("update")]
@@ -114,14 +113,12 @@ pub async fn update_comment(
 ) -> Result<HttpResponse, LateriteApiError> {
     let user_id = get_user_id(&state, &req)?;
 
-    Ok(match comments::update_comment(&state, &path.comment_id, &user_id, &body).await {
-        Ok(_) => HttpResponse::NoContent().finish(),
-        Err(e) => match e.error.as_str() {
-            "comment-not-found" => HttpResponse::NotFound().json(e),
-            "no-data-to-update" => HttpResponse::BadRequest().json(e),
-            _ => HttpResponse::InternalServerError().json(e),
-        },
-    })
+    match comments::update_comment(&state, &path.comment_id, &user_id, &body).await {
+        Ok(_) => Ok(HttpResponse::NoContent().finish()),
+        Err(e) if e.error == "comment-not-found" => Ok(HttpResponse::NotFound().json(e)),
+        Err(e) if e.error == "no-data-to-update" => Ok(HttpResponse::BadRequest().json(e)),
+        Err(e) => Err(e.into()),
+    }
 }
 
 #[patch("trash")]
@@ -132,7 +129,7 @@ pub async fn trash_comment(
 ) -> Result<HttpResponse, LateriteApiError> {
     let user_id = get_user_id(&state, &req)?;
 
-    Ok(match comments::trash_comment(
+    match comments::trash_comment(
         &state,
         &path.comment_id,
         &user_id,
@@ -140,12 +137,10 @@ pub async fn trash_comment(
     )
     .await
     {
-        Ok(_) => HttpResponse::NoContent().finish(),
-        Err(e) => match e.error.as_str() {
-            "comment-not-found" => HttpResponse::NotFound().json(e),
-            _ => HttpResponse::InternalServerError().json(e),
-        },
-    })
+        Ok(_) => Ok(HttpResponse::NoContent().finish()),
+        Err(e) if e.error == "comment-not-found" => Ok(HttpResponse::NotFound().json(e)),
+        Err(e) => Err(e.into()),
+    }
 }
 
 #[patch("restore")]
@@ -156,7 +151,7 @@ pub async fn restore_comment(
 ) -> Result<HttpResponse, LateriteApiError> {
     let user_id = get_user_id(&state, &req)?;
 
-    Ok(match comments::trash_comment(
+    match comments::trash_comment(
         &state,
         &path.comment_id,
         &user_id,
@@ -164,10 +159,8 @@ pub async fn restore_comment(
     )
     .await
     {
-        Ok(_) => HttpResponse::NoContent().finish(),
-        Err(e) => match e.error.as_str() {
-            "comment-not-found" => HttpResponse::NotFound().json(e),
-            _ => HttpResponse::InternalServerError().json(e),
-        },
-    })
+        Ok(_) => Ok(HttpResponse::NoContent().finish()),
+        Err(e) if e.error == "comment-not-found" => Ok(HttpResponse::NotFound().json(e)),
+        Err(e) => Err(e.into()),
+    }
 }

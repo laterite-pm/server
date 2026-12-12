@@ -41,12 +41,21 @@ pub async fn delete_task_collaborators(
         });
     }
 
+    let mut tx = state.db_pool.begin().await?;
+
     for collaborator_id in user_ids {
         Delete::new("task_associations", state)
             .filter(col("task_association_task_id").eq(*task_id))
             .filter(col("task_association_type").eq("user"))
             .filter(col("task_association_associated_id").eq(*collaborator_id))
-            .execute()
+            .execute_with(&mut *tx)
+            .await?;
+
+        Delete::new("user_permissions", state)
+            .filter(col("user_id").eq(*collaborator_id))
+            .filter(col("permission").eq("tasks:comment"))
+            .filter(col("resource_id").eq(*task_id))
+            .execute_with(&mut *tx)
             .await?;
     }
 
@@ -58,8 +67,10 @@ pub async fn delete_task_collaborators(
         log_meta: Some(json!({"user_ids": user_ids})),
         log_user_id: Actor::user(*user_id)?,
     }
-    .insert(state)
+    .insert_with(&mut *tx, state)
     .await?;
+
+    tx.commit().await?;
 
     Ok(())
 }

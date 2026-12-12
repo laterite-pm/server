@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use std::collections::HashSet;
+
 use crate::error::{ErrorResponse, LateriteApiError};
 use crate::web_auth::get_user_id;
 use actix_web::{
@@ -15,12 +17,11 @@ use uuid::Uuid;
 use laterite_core::database::tables::{Table, UserProfiles};
 use laterite_core::{
     database::{
-        query::{and, col, Select},
+        query::{col, Select},
         query_v1::JsonRow,
     },
     request::params::Columns,
     entities::tasks::{self, ensure_task_access},
-    utils::error::LateriteError,
     AppState,
 };
 
@@ -50,65 +51,67 @@ pub async fn get_task_collaborators(
 ) -> Result<HttpResponse, LateriteApiError> {
     let user_id = get_user_id(&state, &req)?;
 
-    if let Err(e) = ensure_task_access(&state, Some(path.task_id), user_id).await {
-        return Ok(e.error_response());
-    }
+    ensure_task_access(&state, Some(path.task_id), user_id).await?;
 
     let columns = query.columns.checked(UserProfiles::COLUMNS)?;
+    let include_user_id = columns.iter().any(|c| c == "user_id");
+    let mut select_columns = columns;
+    if !include_user_id {
+        select_columns.push("user_id".to_string());
+    }
 
-    let collaborators = match Select::new("task_associations", &state)
-        .columns(vec!["task_association_associated_id"])
-        .filter_group(and(&[
-            col("task_association_task_id").eq(path.task_id),
-            col("task_association_type").eq("user"),
-        ]))
-        .fetch_all::<tasks::Task>()
-        .await
-    {
-        Ok(a) => {
-            let mut columns: Vec<Uuid> = Vec::new();
-            for association in a {
-                if let Some(associated_id) = association.task_association_associated_id {
-                    columns.push(associated_id);
-                }
-            }
+    let mut task_ids = tasks::get_task_ancestor_ids(&state, path.task_id).await?;
+    task_ids.push(path.task_id);
 
-            columns
-        }
-        Err(e) => {
-            if e.error == "row-not-found" {
-                return Ok(HttpResponse::NotFound().json(LateriteError {
-                    message: format!("No collaborators found for task with id '{}'", path.task_id),
-                    error: "project-not-found".to_string(),
-                }));
-            }
+    let associations = Select::new("task_associations", &state)
+        .columns(["task_association_task_id", "task_association_associated_id"])
+        .filter(col("task_association_task_id").in_values(&task_ids))
+        .filter(col("task_association_type").eq("user"))
+        .limit(100_000)
+        .fetch_all::<(Uuid, Uuid)>()
+        .await?;
 
-            return Ok(HttpResponse::InternalServerError().json(e));
-        }
-    };
-
-    if collaborators.is_empty() {
+    if associations.is_empty() {
         return Ok(HttpResponse::Ok().json(json!([])));
     }
 
-    Ok(match Select::new("users", &state)
-        .columns(columns)
-        .filter(col("user_id").in_values(&collaborators))
-        .fetch_all::<JsonRow>()
-        .await
-    {
-        Ok(d) => HttpResponse::Ok().json(d),
-        Err(e) => {
-            if e.error == "row-not-found" {
-                return Ok(HttpResponse::NotFound().json(LateriteError {
-                    message: format!("No collaborators found for task with id '{}'", path.task_id),
-                    error: "project-not-found".to_string(),
-                }));
-            }
+    let mut direct_ids = HashSet::new();
+    let mut all_ids = Vec::new();
+    let mut seen = HashSet::new();
 
-            HttpResponse::InternalServerError().json(e)
+    for (assoc_task_id, assoc_user_id) in associations {
+        if assoc_task_id == path.task_id {
+            direct_ids.insert(assoc_user_id);
         }
-    })
+        if seen.insert(assoc_user_id) {
+            all_ids.push(assoc_user_id);
+        }
+    }
+
+    let mut rows = Select::new("users", &state)
+        .columns(select_columns)
+        .filter(col("user_id").in_values(&all_ids))
+        .limit(100_000)
+        .fetch_all::<JsonRow>()
+        .await?;
+
+    for row in &mut rows {
+        if let Some(obj) = row.0.as_object_mut() {
+            let inherited = obj
+                .get("user_id")
+                .and_then(|v| v.as_str())
+                .and_then(|s| Uuid::parse_str(s).ok())
+                .is_some_and(|id| !direct_ids.contains(&id));
+
+            obj.insert("inherited".to_string(), json!(inherited));
+
+            if !include_user_id {
+                obj.remove("user_id");
+            }
+        }
+    }
+
+    Ok(HttpResponse::Ok().json(rows))
 }
 
 #[derive(Deserialize)]
