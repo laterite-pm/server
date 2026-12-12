@@ -101,6 +101,8 @@ async fn keyed(
 async fn move_task(app: &TestApp, task_id: Uuid, body: Value) -> Result<(), LateriteError> {
     let data: SetTaskOrderData = serde_json::from_value(body).expect("a valid move");
     let user_id = app.user().await;
+    app.grant(user_id, "projects:read", None).await;
+    app.grant(user_id, "tasks:update", None).await;
 
     set_task_order(&app.state, &task_id, &user_id, &data).await
 }
@@ -506,4 +508,47 @@ async fn an_association_with_an_invalid_order_key_is_refused() {
         .unwrap();
 
     assert_eq!(keyed(&app, project, "project", None).await, ["Plan a0V"]);
+}
+
+#[tokio::test]
+async fn moving_a_task_checks_permissions_and_only_updates_the_list_row() {
+    let app = TestApp::new().await;
+    let board = board(&app).await;
+    let outsider = app.user().await;
+    let assignee = app.user().await;
+    let inbox = app.section(assignee, "Inbox").await;
+    let today = app.section(assignee, "Today").await;
+
+    app.associate(board.plan, assignee, "assignee", Some(inbox), Some("a0"))
+        .await;
+    app.associate(board.plan, assignee, "user", None, None)
+        .await;
+
+    let project_move: SetTaskOrderData = serde_json::from_value(json!({
+        "associated_id": board.project,
+        "next_order_key": "a0",
+    }))
+    .unwrap();
+    assert_eq!(
+        error_code(set_task_order(&app.state, &board.ship, &outsider, &project_move).await),
+        "insufficient-permissions"
+    );
+
+    let foreign_assignee_move: SetTaskOrderData = serde_json::from_value(json!({
+        "associated_id": assignee,
+        "section_id": today,
+    }))
+    .unwrap();
+    assert_eq!(
+        error_code(set_task_order(&app.state, &board.plan, &outsider, &foreign_assignee_move).await),
+        "insufficient-permissions"
+    );
+
+    // Moving a task in one's own assignee list needs no `tasks:update`, and
+    // leaves the collaborator ("user") association untouched.
+    set_task_order(&app.state, &board.plan, &assignee, &foreign_assignee_move)
+        .await
+        .unwrap();
+    assert_eq!(keyed(&app, assignee, "assignee", Some(today)).await, ["Plan a0"]);
+    assert_eq!(keyed(&app, assignee, "user", None).await, ["Plan -"]);
 }

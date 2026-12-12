@@ -233,6 +233,33 @@ pub async fn has_permissions(
     through_roles.exists().await
 }
 
+/// Refuses access to a resource that belongs to one user only, such as their
+/// own task list, when `user_id` is not that user.
+pub async fn ensure_own_resource(
+    state: &AppState,
+    owner_id: Uuid,
+    user_id: Uuid,
+) -> Result<(), LateriteError> {
+    if owner_id == user_id {
+        return Ok(());
+    }
+
+    RiskEvent {
+        event_type: RiskEventType::AccessDenied,
+        user_id: Some(user_id),
+        ip: None,
+        resource_id: Some(owner_id),
+        meta: None,
+    }
+    .record(state)
+    .await;
+
+    Err(LateriteError {
+        message: "You do not have permission to access this resource".to_string(),
+        error: "insufficient-permissions".to_string(),
+    })
+}
+
 /// Loads a user's permissions and returns an error when none of the required
 /// permissions are present.
 ///

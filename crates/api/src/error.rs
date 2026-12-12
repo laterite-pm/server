@@ -13,6 +13,13 @@ impl ErrorResponse for LateriteError {
     fn error_response(self) -> HttpResponse {
         if matches!(
             self.error.as_str(),
+            "invalid-order" | "order-key-too-long"
+        ) {
+            return HttpResponse::BadRequest().json(self);
+        }
+
+        if matches!(
+            self.error.as_str(),
             "insufficient-permissions" | "public-projects-not-allowed"
         ) {
             return HttpResponse::Forbidden().json(self);

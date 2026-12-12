@@ -24,7 +24,8 @@ pub use block::set_user_blocked;
 pub use grant::{grant_permissions, revoke_permissions, UserPermission};
 pub use name::{display_name, initials};
 pub use permissions::{
-    ensure_permissions, get_user_permissions, has_permissions, ScopedPermission,
+    ensure_own_resource, ensure_permissions, get_user_permissions, has_permissions,
+    ScopedPermission,
 };
 pub use roles::{get_user_roles, set_user_roles, UserRole, UserRoleRow};
 pub use shared::{get_shared_with_user, SharedWithUser};

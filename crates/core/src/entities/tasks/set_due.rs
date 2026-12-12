@@ -6,14 +6,15 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::{
+    actor::Actor,
+    database::query::{col, Select, Update},
+    entities::{
+        activity::{ActivityLogEntity, CreateActivityLogData},
+        tasks::{get_task_permission_associated_ids, task_exists, Task},
+        users::ensure_permissions,
+    },
     utils::error::LateriteError,
     AppState,
-    {
-        entities::activity::{ActivityLogEntity, CreateActivityLogData},
-        actor::Actor,
-        database::query::{col, Select, Update},
-        entities::tasks::{task_exists, Task},
-    },
 };
 
 pub async fn set_task_due(
@@ -24,6 +25,9 @@ pub async fn set_task_due(
     user_id: &Uuid,
 ) -> Result<(), LateriteError> {
     task_exists(state, *task_id).await?;
+
+    let resource_ids = get_task_permission_associated_ids(state, *task_id).await?;
+    ensure_permissions(*user_id, &resource_ids, &["tasks:update"], state).await?;
 
     if start.is_none() {
         end = &None;

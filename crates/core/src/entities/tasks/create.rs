@@ -6,16 +6,19 @@ use sqlx::prelude::FromRow;
 use uuid::Uuid;
 
 use crate::{
+    actor::Actor,
+    database::query::{col, Insert, Order, Select},
+    entities::{
+        activity::{ActivityLogEntity, CreateActivityLogData},
+        projects::{ensure_project_access, project_exists},
+        tasks::{
+            create_task_association, ensure_task_access, get_task_permission_associated_ids,
+            task_exists, CreateTaskAssociationData, Task, TaskCollaborators,
+        },
+        users::{ensure_own_resource, ensure_permissions},
+    },
     utils::{error::LateriteError, order::generate_key_between},
     AppState,
-    {
-        entities::activity::{ActivityLogEntity, CreateActivityLogData},
-        actor::Actor,
-        database::query::{col, Insert, Order, Select},
-        entities::tasks::{
-            create_task_association, CreateTaskAssociationData, Task, TaskCollaborators,
-        },
-    },
 };
 
 #[derive(Deserialize, Serialize, Debug, Clone, PartialEq)]
@@ -78,6 +81,37 @@ pub async fn create_task(
     data: &CreateTaskData,
     user_id: Uuid,
 ) -> Result<Uuid, LateriteError> {
+    match (data.associated_id, data.association_type.as_deref()) {
+        (Some(project_id), Some("project")) => {
+            project_exists(state, &project_id).await?;
+            ensure_project_access(state, project_id, user_id).await?;
+            ensure_permissions(user_id, &[project_id], &["tasks:create"], state).await?;
+        }
+        (Some(parent_id), Some("task")) => {
+            task_exists(state, parent_id).await?;
+            ensure_task_access(state, Some(parent_id), user_id).await?;
+
+            let parent_ids = get_task_permission_associated_ids(state, parent_id).await?;
+            ensure_permissions(user_id, &parent_ids, &["tasks:create"], state).await?;
+        }
+        (Some(assignee_id), Some("assignee")) => {
+            ensure_own_resource(state, assignee_id, user_id).await?;
+            ensure_permissions(user_id, &[user_id], &["tasks:create"], state).await?;
+        }
+        (None, None) => {
+            ensure_permissions(user_id, &[], &["tasks:create"], state).await?;
+        }
+        (_, association_type) => {
+            return Err(LateriteError {
+                message: format!(
+                    "The association type has to be 'project', 'task' or 'assignee', got '{}'",
+                    association_type.unwrap_or_default()
+                ),
+                error: "invalid-association-type".to_string(),
+            });
+        }
+    }
+
     let order_position = match data.order_position.clone() {
         Some(p) => p,
         None => OrderPosition::End,

@@ -8,14 +8,16 @@ use sqlx::prelude::FromRow;
 use uuid::Uuid;
 
 use crate::{
+    actor::Actor,
+    database::query::{col, Join, Order, Select, Update},
+    entities::{
+        activity::{ActivityLogEntity, CreateActivityLogData},
+        projects::ensure_project_access,
+        tasks::{get_task_permission_associated_ids, task_exists, TaskAssociation},
+        users::{ensure_own_resource, ensure_permissions},
+    },
     utils::{error::LateriteError, order::generate_key_between},
     AppState,
-    {
-        entities::activity::{ActivityLogEntity, CreateActivityLogData},
-        actor::Actor,
-        database::query::{col, Join, Order, Select, Update},
-        entities::tasks::{task_exists, TaskAssociation},
-    },
 };
 
 #[derive(Deserialize, Serialize, Debug, Clone)]
@@ -54,23 +56,48 @@ pub async fn set_task_order(
     user_id: &Uuid,
     data: &SetTaskOrderData,
 ) -> Result<(), LateriteError> {
-    task_exists(state, *task_id).await?; // Will return error if task does not exist
+    task_exists(state, *task_id).await?;
 
-    let associated = Select::new("task_associations", state)
+    let association_type = Select::new("task_associations", state)
+        .column("task_association_type")
         .filter(col("task_association_task_id").eq(*task_id))
         .filter(col("task_association_associated_id").eq(data.associated_id))
-        .exists()
-        .await?;
+        .filter(col("task_association_type").in_values(&["project", "assignee"]))
+        .limit(1)
+        .fetch_all::<(String,)>()
+        .await?
+        .into_iter()
+        .next()
+        .map(|(kind,)| kind);
 
-    if !associated {
-        return Err(LateriteError {
-            message: format!(
-                "Task '{}' is not associated with '{}'",
-                task_id, data.associated_id
-            ),
-            error: "task-association-not-found".to_string(),
-        });
-    }
+    let association_type = match association_type.as_deref() {
+        Some("project") => {
+            ensure_project_access(state, data.associated_id, *user_id).await?;
+            let resource_ids = get_task_permission_associated_ids(state, *task_id).await?;
+            ensure_permissions(*user_id, &resource_ids, &["tasks:update"], state).await?;
+            "project"
+        }
+        Some("assignee") => {
+            ensure_own_resource(state, data.associated_id, *user_id).await?;
+            "assignee"
+        }
+        _ => {
+            // Check task update permission before disclosing that no matching
+            // list association exists for a foreign `associated_id`.
+            if data.associated_id != *user_id {
+                let resource_ids = get_task_permission_associated_ids(state, *task_id).await?;
+                ensure_permissions(*user_id, &resource_ids, &["tasks:update"], state).await?;
+            }
+
+            return Err(LateriteError {
+                message: format!(
+                    "Task '{}' is not associated with '{}'",
+                    task_id, data.associated_id
+                ),
+                error: "task-association-not-found".to_string(),
+            });
+        }
+    };
 
     // Determine if the order actually has to be updated
     if data.previous_order_key.is_none()
@@ -90,8 +117,9 @@ pub async fn set_task_order(
             let last = Select::new("task_associations", state)
                 .column("task_association_order_key")
                 .filter(col("task_association_associated_id").eq(data.associated_id))
+                .filter(col("task_association_type").eq(association_type))
                 .filter(col("task_association_section_id").eq(section_id))
-                .filter(col("task_association_task_id").ne(task_id.clone()))
+                .filter(col("task_association_task_id").ne(*task_id))
                 .filter(col("task_association_order_key").is_not_null())
                 .order_by(vec!["task_association_order_key".to_string()])
                 .order(Order::Desc)
@@ -109,22 +137,24 @@ pub async fn set_task_order(
     };
 
     let mut q = Update::new("task_associations", state)
-        .filter(col("task_association_associated_id").eq(data.associated_id.clone()))
-        .filter(col("task_association_task_id").eq(task_id.clone()))
+        .filter(col("task_association_associated_id").eq(data.associated_id))
+        .filter(col("task_association_task_id").eq(*task_id))
+        .filter(col("task_association_type").eq(association_type))
         .set("task_association_order_key", order_key);
 
     let mut activity_log: Option<CreateActivityLogData> = None;
     if let Some(section_id) = data.section_id {
-        q = q.set("task_association_section_id", section_id.clone());
+        q = q.set("task_association_section_id", section_id);
 
-        let old_section = match Select::new("task_associations", &state)
+        let old_section = match Select::new("task_associations", state)
             .column("task_association_section_id")
             .join(Some(
                 Join::left("task_sections", "task_association_section_id", "section_id")
                     .columns(["section_name", "section_color"]),
             ))
-            .filter(col("task_association_associated_id").eq(data.associated_id.clone()))
-            .filter(col("task_association_task_id").eq(task_id.clone()))
+            .filter(col("task_association_associated_id").eq(data.associated_id))
+            .filter(col("task_association_task_id").eq(*task_id))
+            .filter(col("task_association_type").eq(association_type))
             .fetch_one::<TaskSection>()
             .await
         {

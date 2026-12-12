@@ -242,9 +242,10 @@ async fn setting_the_assignee_takes_the_permission_to_update_the_task() {
 }
 
 #[tokio::test]
-async fn a_new_task_gets_its_creator_as_collaborator_without_any_grant() {
+async fn a_new_task_gets_its_creator_as_collaborator_without_update_permission() {
     let app = TestApp::new().await;
     let creator = app.user().await;
+    app.grant(creator, "tasks:create", None).await;
     let data: CreateTaskData = serde_json::from_value(json!({ "task_name": "Mine" })).unwrap();
 
     let task = create_task(&app.state, &data, creator).await.unwrap();

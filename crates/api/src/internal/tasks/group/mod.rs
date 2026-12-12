@@ -7,8 +7,7 @@ use uuid::Uuid;
 
 use crate::error::LateriteApiError;
 use laterite_core::{
-    entities::projects::ensure_project_access,
-    risk::{RiskEvent, RiskEventType},
+    entities::{projects::ensure_project_access, users::ensure_own_resource},
     utils::error::LateriteError,
     AppState,
 };
@@ -104,24 +103,7 @@ async fn ensure_group_access(
     match association_type {
         TaskAssociationType::Project => ensure_project_access(state, associated_id, user_id).await,
         TaskAssociationType::Assignee => {
-            if associated_id == user_id {
-                return Ok(());
-            }
-
-            RiskEvent {
-                event_type: RiskEventType::AccessDenied,
-                user_id: Some(user_id),
-                ip: None,
-                resource_id: Some(associated_id),
-                meta: None,
-            }
-            .record(state)
-            .await;
-
-            Err(LateriteError {
-                message: "You do not have permission to access this resource".to_string(),
-                error: "insufficient-permissions".to_string(),
-            })
+            ensure_own_resource(state, associated_id, user_id).await
         }
     }
 }

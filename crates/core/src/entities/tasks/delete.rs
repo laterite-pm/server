@@ -6,17 +6,18 @@ use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::{
+    actor::Actor,
+    database::query::{col, Select, Update},
+    entities::{
+        activity::{ActivityLogEntity, CreateActivityLogData},
+        files::delete_owned_files,
+        notifications::delete_notifications,
+        resources::{delete_resources, owned_resource_ids, DeleteSummary},
+        tasks::{get_subtask_ids, get_task_permission_associated_ids, task_exists},
+        users::ensure_permissions,
+    },
     utils::error::LateriteError,
     AppState,
-    {
-        actor::Actor,
-        database::query::{col, Select, Update},
-        entities::activity::{ActivityLogEntity, CreateActivityLogData},
-        entities::files::delete_owned_files,
-        entities::notifications::delete_notifications,
-        entities::resources::{delete_resources, owned_resource_ids, DeleteSummary},
-        entities::tasks::{get_subtask_ids, task_exists},
-    },
 };
 
 pub enum TrashTaskOptions {
@@ -31,7 +32,10 @@ pub async fn trash_task(
     user_id: Uuid,
     options: TrashTaskOptions,
 ) -> Result<(), LateriteError> {
-    task_exists(state, *task_id).await?; // Will return error if task does not exist
+    task_exists(state, *task_id).await?;
+
+    let resource_ids = get_task_permission_associated_ids(state, *task_id).await?;
+    ensure_permissions(user_id, &resource_ids, &["tasks:delete"], state).await?;
 
     let mut task_ids = get_subtask_ids(&state.db_pool, state, &[*task_id]).await?;
     task_ids.push(*task_id);

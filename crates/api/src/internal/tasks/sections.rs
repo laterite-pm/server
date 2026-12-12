@@ -72,8 +72,9 @@ pub async fn set_task_section_order(
 ) -> Result<HttpResponse, LateriteApiError> {
     get_user_id(&state, &req)?;
 
-    Ok(match tasks::sections::set_task_section_order(&state, &path.section_id, &body).await {
-        Ok(_) => HttpResponse::NoContent().finish(),
-        Err(e) => HttpResponse::InternalServerError().json(e),
-    })
+    match tasks::sections::set_task_section_order(&state, &path.section_id, &body).await {
+        Ok(_) => Ok(HttpResponse::NoContent().finish()),
+        Err(e) if e.error == "task-section-not-found" => Ok(HttpResponse::NotFound().json(e)),
+        Err(e) => Err(e.into()),
+    }
 }
