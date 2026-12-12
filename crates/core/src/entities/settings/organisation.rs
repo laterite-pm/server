@@ -50,6 +50,17 @@ pub struct OrganisationSettings {
     pub auth_photos: Vec<OrganisationAuthPhoto>,
 }
 
+/// What the sign-in page shows before anyone is signed in. The default theme
+/// is left out, as only the settings page reads it.
+#[derive(Serialize)]
+pub struct OrganisationBranding {
+    pub name: Option<String>,
+    pub logo: Option<OrganisationImage>,
+    pub logo_dark: Option<OrganisationImage>,
+    pub favicon: Option<OrganisationImage>,
+    pub auth_photos: Vec<OrganisationAuthPhoto>,
+}
+
 pub enum OrganisationImageChange {
     Keep,
     Remove,
@@ -149,6 +160,20 @@ pub async fn get_organisation_settings(
         favicon,
         default_theme: get_setting::<OrganisationDefaultTheme>(state).await?,
         auth_photos,
+    })
+}
+
+pub async fn get_organisation_branding(
+    state: &AppState,
+) -> Result<OrganisationBranding, LateriteError> {
+    let settings = get_organisation_settings(state).await?;
+
+    Ok(OrganisationBranding {
+        name: settings.name,
+        logo: settings.logo,
+        logo_dark: settings.logo_dark,
+        favicon: settings.favicon,
+        auth_photos: settings.auth_photos,
     })
 }
 

@@ -18,8 +18,9 @@ pub use keys::{
     OrganisationLogoDark, OrganisationName, ProjectCreatorRole, Setting,
 };
 pub use organisation::{
-    get_organisation_image_variant, get_organisation_settings, update_organisation_settings,
-    OrganisationImageChange, OrganisationImageVariant, UpdateOrganisationData,
+    get_organisation_branding, get_organisation_image_variant, get_organisation_settings,
+    update_organisation_settings, OrganisationBranding, OrganisationImageChange,
+    OrganisationImageVariant, UpdateOrganisationData,
 };
 pub use seed::{apply_default_theme, ensure_project_creator_role};
 pub use update::update_settings;

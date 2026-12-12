@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! Unauthenticated endpoints for static assets, such as organisation images
-//! referenced from emails and the browser tab, and user avatars.
+//! Unauthenticated endpoints for what the sign-in page and emails need: the
+//! organisation's name and images, and user avatars.
 
 use actix_web::{web, Scope};
 

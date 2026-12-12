@@ -11,8 +11,8 @@ use serde::Deserialize;
 
 use laterite_core::{
     entities::settings::{
-        get_organisation_image_variant, get_setting, OrganisationFavicon, OrganisationLogo,
-        OrganisationLogoDark,
+        get_organisation_branding, get_organisation_image_variant, get_setting,
+        OrganisationFavicon, OrganisationLogo, OrganisationLogoDark,
     },
     utils::error::LateriteError,
     AppState,
@@ -32,7 +32,20 @@ struct ImageQuery {
 }
 
 pub fn organisation_router() -> Scope {
-    web::scope("organisation").service(serve_organisation_image)
+    web::scope("organisation")
+        .service(get_organisation)
+        .service(serve_organisation_image)
+}
+
+/// The name, logos, favicon and sign-in photos, with an authenticated URL
+/// per image variant, for the sign-in page.
+#[get("")]
+pub async fn get_organisation(
+    state: Data<AppState>,
+) -> Result<HttpResponse, LateriteApiError> {
+    let branding = get_organisation_branding(&state).await?;
+
+    Ok(HttpResponse::Ok().json(branding))
 }
 
 /// Serves the current `logo`, `logo-dark` or `favicon` in the requested variant

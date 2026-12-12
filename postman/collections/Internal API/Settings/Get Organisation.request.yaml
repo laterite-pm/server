@@ -2,5 +2,5 @@ $kind: http-request
 name: Get Organisation
 url: "{{host}}/api/internal/settings/organisation"
 method: GET
-description: Returns the organisation name, logo, dark-mode logo, favicon, default theme for new users and auth page photos. Images include authenticated URLs per variant. Public, no authentication required.
+description: Returns the organisation name, logo, dark-mode logo, favicon, default theme for new users and auth page photos. Images include authenticated URLs per variant. Needs a token, but no permission. The sign-in page takes the organisation from GET /api/public/organisation instead.
 order: 3000

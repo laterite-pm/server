@@ -1,13 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! Requests to the internal API on a [`TestApp`], made as a signed-in user or without
+//! Requests to the API on a [`TestApp`], made as a signed-in user or without
 //! a token.
 
 #![allow(dead_code)]
 
 use actix_web::{http::StatusCode, test, web, App};
-use laterite_api::internal_api_router;
+use laterite_api::{internal_api_router, public_api_router};
 use laterite_core::{
     actor::{Actor, SystemActor},
     database::token::init_auth_keys,
@@ -100,7 +100,9 @@ impl Api {
         let service = test::init_service(
             App::new()
                 .app_data(self.state.clone())
-                .service(internal_api_router()),
+                .service(internal_api_router())
+                // Mounted where the server mounts it, so a test uses the real path.
+                .service(web::scope("/api").service(public_api_router())),
         )
         .await;
         let request = request.to_request();

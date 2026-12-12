@@ -1,0 +1,6 @@
+$kind: http-request
+name: Get Organisation
+url: "{{host}}/api/public/organisation"
+method: GET
+description: Returns the organisation name, logo, dark-mode logo, favicon and sign-in photos, with authenticated URLs per image variant, for the sign-in page. The default theme is left out. Public, no authentication required.
+order: 500

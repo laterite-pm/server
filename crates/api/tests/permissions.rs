@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! Who gets through the internal API: a client without a token, a signed-in
-//! user without what a route takes, and one who holds it. It covers the
-//! routes that need no body, an empty one, or a form with nothing in it.
+//! Who gets through the API: a client without a token, a signed-in user
+//! without what a route takes, and one who holds it. It covers the routes
+//! that need no body, an empty one, or a form with nothing in it.
 
 mod common;
 
@@ -456,6 +456,10 @@ async fn without_a_token_every_route_that_needs_no_body_answers_401() {
     for route in access(&api).await {
         requests.push((route.what, route.request()));
     }
+    requests.push((
+        "the organisation settings",
+        test::TestRequest::get().uri("/internal/settings/organisation"),
+    ));
 
     for (what, request) in requests {
         let (status, refused) = api.unsigned(request).await;
@@ -576,17 +580,39 @@ async fn a_file_an_image_and_the_notification_stream_need_a_token_in_the_query()
 }
 
 #[actix_web::test]
-async fn the_sign_in_providers_and_the_organisation_are_read_without_a_token() {
+async fn the_organisation_settings_are_answered_to_any_signed_in_user() {
+    let api = Api::new().await;
+    let token = outsider(&api).await;
+
+    let (status, settings) = api
+        .send(
+            &token,
+            test::TestRequest::get().uri("/internal/settings/organisation"),
+        )
+        .await;
+
+    assert_eq!(status, StatusCode::OK, "{settings}");
+    assert!(settings.get("default_theme").is_some(), "{settings}");
+}
+
+#[actix_web::test]
+async fn what_the_sign_in_page_needs_is_answered_without_a_token() {
     let api = Api::new().await;
 
-    // Written as the code behaves today: the organisation answers with no
-    // sign-in check at all. Check whether that is meant.
-    for (what, uri) in [
-        ("the sign-in providers", "/internal/auth/providers"),
-        ("the organisation", "/internal/settings/organisation"),
-    ] {
-        let (status, answer) = api.unsigned(test::TestRequest::get().uri(uri)).await;
+    let (status, providers) = api
+        .unsigned(test::TestRequest::get().uri("/internal/auth/providers"))
+        .await;
 
-        assert_eq!(status, StatusCode::OK, "{what}: {answer}");
-    }
+    assert_eq!(status, StatusCode::OK, "{providers}");
+
+    let (status, organisation) = api
+        .unsigned(test::TestRequest::get().uri("/api/public/organisation"))
+        .await;
+
+    assert_eq!(status, StatusCode::OK, "{organisation}");
+    assert!(organisation.get("name").is_some(), "{organisation}");
+    assert!(organisation.get("auth_photos").is_some(), "{organisation}");
+
+    // Only the settings page reads the default theme, so it stays behind the token.
+    assert!(organisation.get("default_theme").is_none(), "{organisation}");
 }

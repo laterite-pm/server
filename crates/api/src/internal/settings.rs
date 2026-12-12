@@ -66,7 +66,12 @@ pub async fn update_settings(
 }
 
 #[get("organisation")]
-pub async fn get_organisation(state: Data<AppState>) -> Result<HttpResponse, LateriteApiError> {
+pub async fn get_organisation(
+    state: Data<AppState>,
+    req: HttpRequest,
+) -> Result<HttpResponse, LateriteApiError> {
+    get_user_id(&state, &req)?;
+
     Ok(match settings::get_organisation_settings(&state).await {
         Ok(organisation) => HttpResponse::Ok().json(organisation),
         Err(e) => e.error_response(),
