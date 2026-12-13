@@ -36,11 +36,14 @@ jobs:
           --health-retries 10
 
     # crates/testing creates a database per test on this server.
+    # Disabling debug info keeps the ~27 test binaries from filling ubuntu-latest's disk.
     env:
       LATERITE_TEST_DB_HOST: localhost
       LATERITE_TEST_DB_PORT: 5432
       LATERITE_TEST_DB_USER: postgres
       LATERITE_TEST_DB_PASSWORD: test
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
 
     steps:
       - name: Install build dependencies
