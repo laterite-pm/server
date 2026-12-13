@@ -1037,6 +1037,14 @@ impl<'a> Select<'a> {
     /// let exists: bool = select.exists().await?;
     /// ```
     pub async fn exists(&self) -> Result<bool, LateriteError> {
+        self.exists_with(&self.app_state.db_pool).await
+    }
+
+    /// Runs the query against the provided executor, allowing transactional reads.
+    pub async fn exists_with<'e, E>(&self, executor: E) -> Result<bool, LateriteError>
+    where
+        E: sqlx::Executor<'e, Database = sqlx::Postgres>,
+    {
         self.ensure_names()?;
 
         let mut sides = vec![self];
@@ -1080,7 +1088,7 @@ impl<'a> Select<'a> {
         }
 
         query
-            .fetch_one(&self.app_state.db_pool)
+            .fetch_one(executor)
             .await
             .map_err(|e| LateriteError {
                 message: e.to_string(),
