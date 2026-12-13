@@ -3,8 +3,9 @@
 
 use crate::{error::LateriteApiError, web_auth::UserId};
 use actix_web::{
-    delete, get, post, put,
+    delete, get,
     http::StatusCode,
+    post, put,
     web::{self, Data},
     HttpResponse, Scope,
 };
@@ -16,10 +17,14 @@ use uuid::Uuid;
 
 use laterite_core::database::tables::{PlannerEvents, Table};
 use laterite_core::{
-    database::{ query::{col, Join, Select}, query_v1::JsonRow, },
+    database::{
+        query::{col, Join, Select},
+        query_v1::JsonRow,
+    },
     entities::planner::{
-        create_planner_events, get_managed_planners, get_planner_managers, share_planner,
-        stop_sharing_planner, update_planner_event, CreatePlannerEventData, PlannerEvent,
+        create_planner_events, delete_planner_event, ensure_planner_allows, get_managed_planners,
+        share_planner, stop_sharing_planner, update_planner_event, CreatePlannerEventData,
+        PlannerEvent, PLANNER_PERMISSIONS,
     },
     entities::tasks::can_access_task,
     request::params::Columns,
@@ -38,14 +43,15 @@ pub fn planner_router() -> Scope {
         .service(
             web::scope("share")
                 .service(share)
-                .service(stop_sharing)
-                .service(list_managers),
+                .service(stop_sharing),
         )
         .service(web::scope("shared").service(list_managed))
 }
 
 pub fn event_router() -> Scope {
-    web::scope("{event_id}").service(update_event)
+    web::scope("{event_id}")
+        .service(update_event)
+        .service(delete_event)
 }
 
 #[derive(Deserialize)]
@@ -56,17 +62,14 @@ struct EventIdPath {
 #[derive(Deserialize)]
 struct EventsQuery {
     columns: Columns,
-    /// Keeps the events that end at or after this moment.
+    association_type: Option<String>,
+    associated_id: Option<Uuid>,
     from: Option<DateTime<Utc>>,
-    /// Keeps the events that start at or before this moment.
     to: Option<DateTime<Utc>>,
     limit: Option<u32>,
     offset: Option<u32>,
 }
 
-/// The events on the caller's planner. An event planned for a task comes with
-/// the `task_id` and `task_name` of that task, unless the caller may not open
-/// it.
 #[post("query")]
 pub async fn query_events(
     state: Data<AppState>,
@@ -75,10 +78,42 @@ pub async fn query_events(
 ) -> Result<HttpResponse, LateriteApiError> {
     let columns = body.columns.checked(PlannerEvents::COLUMNS)?;
 
+    let (association_type, associated_id) =
+        match (body.association_type.as_deref(), body.associated_id) {
+            (None, None) => ("user", *user_id),
+            (Some("project"), Some(project_id)) => {
+                ensure_planner_allows(&state, "project", project_id, *user_id, "read").await?;
+                ("project", project_id)
+            }
+            (Some("user"), Some(owner_id)) => {
+                ensure_planner_allows(&state, "user", owner_id, *user_id, "read").await?;
+                ("user", owner_id)
+            }
+            (Some(_), None) => {
+                return Err(LateriteApiError::with_status(
+                    StatusCode::BAD_REQUEST,
+                    LateriteError {
+                        message: "A planner is named by an association type and an id".to_string(),
+                        error: "missing-associated-id".to_string(),
+                    },
+                ))
+            }
+            _ => {
+                return Err(LateriteApiError::with_status(
+                    StatusCode::BAD_REQUEST,
+                    LateriteError {
+                        message: "A planner can only be the one of a 'user' or a 'project'"
+                            .to_string(),
+                        error: "invalid-association-type".to_string(),
+                    },
+                ))
+            }
+        };
+
     let mut select = Select::new("event_associations", &state)
         .column("event_association_id")
-        .filter(col("event_association_type").eq("user"))
-        .filter(col("event_association_associated_id").eq(*user_id))
+        .filter(col("event_association_type").eq(association_type))
+        .filter(col("event_association_associated_id").eq(associated_id))
         .limit(body.limit)
         .offset(body.offset)
         .join(Some(
@@ -107,7 +142,9 @@ pub async fn query_events(
     // A linked task is only shown when the caller may open it
     let mut openable: HashMap<Uuid, bool> = HashMap::new();
     for event in &mut events {
-        let Some(task_id) = event.0["task_id"].as_str().and_then(|id| Uuid::parse_str(id).ok())
+        let Some(task_id) = event.0["task_id"]
+            .as_str()
+            .and_then(|id| Uuid::parse_str(id).ok())
         else {
             continue;
         };
@@ -140,7 +177,12 @@ pub async fn create_event(
 ) -> Result<HttpResponse, LateriteApiError> {
     match create_planner_events(&app_data, &[body.into_inner()], *user_id).await {
         Ok(event_ids) => Ok(HttpResponse::Ok().json(json!({"event_id": event_ids[0]}))),
-        Err(e) if matches!(e.error.as_str(), "task-not-found" | "user-not-found") => {
+        Err(e)
+            if matches!(
+                e.error.as_str(),
+                "task-not-found" | "user-not-found" | "project-not-found"
+            ) =>
+        {
             Ok(HttpResponse::NotFound().json(e))
         }
         Err(e)
@@ -176,6 +218,19 @@ pub async fn update_event(
         {
             Ok(HttpResponse::BadRequest().json(e))
         }
+        Err(e) => Err(e.into()),
+    }
+}
+
+#[delete("")]
+pub async fn delete_event(
+    state: Data<AppState>,
+    user_id: UserId,
+    path: web::Path<EventIdPath>,
+) -> Result<HttpResponse, LateriteApiError> {
+    match delete_planner_event(&state, path.event_id, *user_id).await {
+        Ok(_) => Ok(HttpResponse::NoContent().finish()),
+        Err(e) if e.error == "event-not-found" => Ok(HttpResponse::NotFound().json(e)),
         Err(e) => Err(e.into()),
     }
 }
@@ -219,24 +274,33 @@ pub async fn stop_sharing(
     Ok(HttpResponse::NoContent().finish())
 }
 
-/// The users allowed to manage the planner of the caller.
-#[get("")]
-pub async fn list_managers(
-    state: Data<AppState>,
-    user_id: UserId,
-) -> Result<HttpResponse, LateriteApiError> {
-    let managers = get_planner_managers(&state, *user_id).await?;
-
-    Ok(HttpResponse::Ok().json(managers))
+#[derive(Deserialize)]
+struct SharedQuery {
+    /// Keeps only the planners the caller holds this planner permission on,
+    /// such as `read` to view them or `create` to put events on them.
+    permission: Option<String>,
 }
 
-/// The users whose planner the caller is allowed to manage.
+/// The users whose planner is shared with the caller.
 #[get("")]
 pub async fn list_managed(
     state: Data<AppState>,
     user_id: UserId,
+    query: web::Query<SharedQuery>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    let managed = get_managed_planners(&state, *user_id).await?;
+    if let Some(permission) = query.permission.as_deref() {
+        if !PLANNER_PERMISSIONS.contains(&permission) {
+            return Err(LateriteApiError::with_status(
+                StatusCode::BAD_REQUEST,
+                LateriteError {
+                    message: format!("Unknown planner permission '{permission}'"),
+                    error: "unknown-permission".to_string(),
+                },
+            ));
+        }
+    }
+
+    let managed = get_managed_planners(&state, *user_id, query.permission.as_deref()).await?;
 
     Ok(HttpResponse::Ok().json(managed))
 }

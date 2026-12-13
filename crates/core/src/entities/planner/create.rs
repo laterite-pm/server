@@ -14,7 +14,8 @@ use crate::{
         actor::Actor,
         database::query::Insert,
         entities::activity::{ActivityLogEntity, CreateActivityLogData},
-        entities::planner::ensure_can_manage_planner,
+        entities::planner::ensure_planner_allows,
+        entities::projects::project_exists,
         entities::tasks::{ensure_task_access, task_exists},
         entities::users::user_exists,
     },
@@ -67,9 +68,10 @@ pub async fn create_planner_events(
             });
         }
 
-        if data.association_type.as_deref() != Some("user") {
+        if !matches!(data.association_type.as_deref(), Some("user" | "project")) {
             return Err(LateriteError {
-                message: "An event can only be put on the planner of 'user'".to_string(),
+                message: "An event can only be put on the planner of a 'user' or a 'project'"
+                    .to_string(),
                 error: "invalid-association-type".to_string(),
             });
         }
@@ -98,13 +100,21 @@ pub async fn create_planner_events(
             task_exists(state, task_id).await?;
         }
 
+        let association_type = data.association_type.as_deref().unwrap_or("");
+
         for associated_id in &data.associated_id {
-            if *associated_id == user_id {
+            if association_type == "user" && *associated_id == user_id {
                 continue;
             }
 
-            ensure_can_manage_planner(state, *associated_id, user_id).await?;
-            user_exists(state, associated_id).await?;
+            ensure_planner_allows(state, association_type, *associated_id, user_id, "create")
+                .await?;
+
+            if association_type == "project" {
+                project_exists(state, associated_id).await?;
+            } else {
+                user_exists(state, associated_id).await?;
+            }
         }
     }
 

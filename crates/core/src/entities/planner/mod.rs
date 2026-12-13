@@ -9,17 +9,20 @@ use sqlx::prelude::FromRow;
 
 mod access;
 mod create;
+mod delete;
 mod share;
 mod update;
 
-pub use access::{can_manage_planner, ensure_can_manage_planner};
+pub use access::{ensure_can_change_event, ensure_planner_allows, planner_allows};
 pub use create::{create_planner_events, CreatePlannerEventData};
-pub use share::{get_managed_planners, get_planner_managers, share_planner, stop_sharing_planner};
+pub use delete::delete_planner_event;
+pub use share::{get_managed_planners, share_planner, stop_sharing_planner};
 pub use update::update_planner_event;
 
-/// Held on a user, `manage` is for their planner. Held everywhere, it is for
+/// Held on a user or a project, they are for their planner: reading it, and
+/// creating, changing and deleting its events. Held everywhere, they are for
 /// every planner.
-pub const PLANNER_PERMISSIONS: &[&str] = &["manage"];
+pub const PLANNER_PERMISSIONS: &[&str] = &["read", "create", "update", "delete"];
 
 #[optional_fields]
 #[derive(Serialize, Deserialize, Clone, FromRow, Debug)]

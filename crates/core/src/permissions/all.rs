@@ -33,7 +33,7 @@ pub static ALL_PERMISSIONS: LazyLock<Vec<String>> = LazyLock::new(|| {
 pub fn project_scoped_permissions() -> Vec<(&'static str, Vec<&'static str>)> {
     SCOPED_PERMISSIONS
         .iter()
-        .filter(|(group, _)| ["projects", "tasks", "fields", "files", "users", "roles"].contains(group))
+        .filter(|(group, _)| ["projects", "tasks", "fields", "files", "users", "roles", "planner"].contains(group))
         .map(|(group, perms)| {
             let perms = perms
                 .iter()

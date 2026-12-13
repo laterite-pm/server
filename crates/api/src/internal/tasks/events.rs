@@ -41,8 +41,8 @@ struct CreateTaskEventsBody {
 }
 
 /// Puts the time slots on the planner of every user in `user`, each linked to
-/// the task. The caller has to be able to open the task and to manage the
-/// planner of each of those users.
+/// the task. The caller has to be able to open the task and hold
+/// `planner:create` for each of those users.
 #[post("schedule")]
 pub async fn schedule_task_events(
     state: Data<AppState>,

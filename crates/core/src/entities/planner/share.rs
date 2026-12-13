@@ -4,15 +4,18 @@
 use uuid::Uuid;
 
 use crate::{
-    database::query::{col, Delete, Insert, Select},
+    database::query::{col, Delete, Insert, Join, Select},
     database::query_v1::JsonRow,
     entities::users::user_exists,
     utils::error::LateriteError,
     AppState,
 };
 
-/// Lets `user_id` manage the planner of `owner_id`. Sharing again changes
-/// nothing.
+/// What sharing a planner grants on it.
+const SHARED_PERMISSIONS: [&str; 4] = ["planner:read", "planner:create", "planner:update", "planner:delete"];
+
+/// Lets `user_id` do everything on the planner of `owner_id`. Sharing again
+/// changes nothing.
 pub async fn share_planner(
     state: &AppState,
     owner_id: Uuid,
@@ -31,20 +34,22 @@ pub async fn share_planner(
         .fetch_one_with::<_, (Uuid,)>(&mut *tx)
         .await?;
 
-    let shared = Select::new("user_permissions", state)
-        .filter(col("user_id").eq(user_id))
-        .filter(col("permission").eq("planner:manage"))
-        .filter(col("resource_id").eq(owner_id))
-        .exists_with(&mut *tx)
-        .await?;
-
-    if !shared {
-        Insert::new("user_permissions", state)
-            .set("user_id", user_id)
-            .set("permission", "planner:manage".to_string())
-            .set("resource_id", owner_id)
-            .execute_with(&mut *tx)
+    for permission in SHARED_PERMISSIONS {
+        let granted = Select::new("user_permissions", state)
+            .filter(col("user_id").eq(user_id))
+            .filter(col("permission").eq(permission))
+            .filter(col("resource_id").eq(owner_id))
+            .exists_with(&mut *tx)
             .await?;
+
+        if !granted {
+            Insert::new("user_permissions", state)
+                .set("user_id", user_id)
+                .set("permission", permission.to_string())
+                .set("resource_id", owner_id)
+                .execute_with(&mut *tx)
+                .await?;
+        }
     }
 
     tx.commit().await?;
@@ -52,8 +57,8 @@ pub async fn share_planner(
     Ok(())
 }
 
-/// Takes the planner of `owner_id` back from `user_id`. Only the grant itself
-/// goes: access through a role is not theirs to take back.
+/// Takes the planner of `owner_id` back from `user_id`. Only the grants of the
+/// sharing itself go: access through a role is not theirs to take back.
 pub async fn stop_sharing_planner(
     state: &AppState,
     owner_id: Uuid,
@@ -61,61 +66,47 @@ pub async fn stop_sharing_planner(
 ) -> Result<(), LateriteError> {
     Delete::new("user_permissions", state)
         .filter(col("user_id").eq(user_id))
-        .filter(col("permission").eq("planner:manage"))
+        .filter(col("permission").in_values(&SHARED_PERMISSIONS))
         .filter(col("resource_id").eq(owner_id))
         .execute()
         .await
         .map(|_| ())
 }
 
-/// The users allowed to manage the planner of `owner_id`. Only grants on
-/// `owner_id` count: a role allowing every planner is not tied to one.
-pub async fn get_planner_managers(
-    state: &AppState,
-    owner_id: Uuid,
-) -> Result<Vec<JsonRow>, LateriteError> {
-    let user_ids: Vec<Uuid> = Select::new("user_permissions", state)
-        .column("user_id")
-        .filter(col("permission").eq("planner:manage"))
-        .filter(col("resource_id").eq(owner_id))
-        .fetch_all::<(Uuid,)>()
-        .await?
-        .into_iter()
-        .map(|(user_id,)| user_id)
-        .collect();
-
-    users(state, &user_ids).await
-}
-
-/// The users whose planner `user_id` is allowed to manage. Only grants on a
-/// user count: a role allowing every planner is not tied to one.
+/// The users whose planner is shared with `user_id`. A planner is shared
+/// while any of its permissions is held through a grant; `permission` keeps
+/// only the planners where `planner:<permission>` is. Only grants on a user
+/// count: a role allowing every planner is not tied to one.
 pub async fn get_managed_planners(
     state: &AppState,
     user_id: Uuid,
+    permission: Option<&str>,
 ) -> Result<Vec<JsonRow>, LateriteError> {
-    let owner_ids: Vec<Uuid> = Select::new("user_permissions", state)
-        .column("resource_id")
-        .filter(col("user_id").eq(user_id))
-        .filter(col("permission").eq("planner:manage"))
-        .filter(col("resource_id").is_not_null())
-        .fetch_all::<(Uuid,)>()
-        .await?
-        .into_iter()
-        .map(|(owner_id,)| owner_id)
-        .collect();
+    let mut grants = Select::new("users", state)
+        .columns(["user_id", "first_name", "last_name"])
+        .destinct(true)
+        .join(Some(Join::inner(
+            "user_permissions",
+            "user_id",
+            "resource_id",
+        )))
+        .filter(col("user_id").table("user_permissions").eq(user_id))
+        .order_by(vec!["first_name".to_string(), "last_name".to_string()])
+        .limit(100_000);
 
-    users(state, &owner_ids).await
-}
-
-async fn users(state: &AppState, user_ids: &[Uuid]) -> Result<Vec<JsonRow>, LateriteError> {
-    if user_ids.is_empty() {
-        return Ok(Vec::new());
+    if let Some(permission) = permission {
+        grants = grants.filter(
+            col("permission")
+                .table("user_permissions")
+                .eq(format!("planner:{permission}")),
+        );
+    } else {
+        grants = grants.filter(
+            col("permission")
+                .table("user_permissions")
+                .in_values(&SHARED_PERMISSIONS),
+        );
     }
 
-    Select::new("users", state)
-        .columns(["user_id", "first_name", "last_name"])
-        .filter(col("user_id").in_values(user_ids))
-        .order_by(vec!["first_name".to_string(), "last_name".to_string()])
-        .fetch_all::<JsonRow>()
-        .await
+    grants.fetch_all::<JsonRow>().await
 }

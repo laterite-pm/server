@@ -1,4 +1,0 @@
-$kind: http-request
-url: "{{host}}/api/internal/planner/share"
-method: GET
-order: 1000

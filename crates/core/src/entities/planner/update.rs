@@ -16,8 +16,7 @@ use crate::{
             query_v1::JsonRow,
         },
         entities::activity::{ActivityLogEntity, CreateActivityLogData},
-        entities::planner::{can_manage_planner, PlannerEvent},
-        risk::{RiskEvent, RiskEventType},
+        entities::planner::{ensure_can_change_event, PlannerEvent},
     },
 };
 
@@ -39,42 +38,7 @@ pub async fn update_planner_event(
         });
     }
 
-    // An event can only be changed by someone who manages every planner it
-    // is on. This really does not feel like the right approach though, might want to rethink this.
-    let owners: Vec<Uuid> = Select::new("event_associations", state)
-        .column("event_association_associated_id")
-        .filter(col("event_association_event_id").eq(*event_id))
-        .filter(col("event_association_type").eq("user"))
-        .fetch_all::<(Uuid,)>()
-        .await?
-        .into_iter()
-        .map(|(owner,)| owner)
-        .collect();
-
-    let mut manageable = !owners.is_empty();
-    for owner in &owners {
-        if !can_manage_planner(state, *owner, *user_id).await? {
-            manageable = false;
-            break;
-        }
-    }
-
-    if !manageable {
-        RiskEvent {
-            event_type: RiskEventType::AccessDenied,
-            user_id: Some(*user_id),
-            ip: None,
-            resource_id: Some(*event_id),
-            meta: None,
-        }
-        .record(state)
-        .await;
-
-        return Err(LateriteError {
-            message: "You do not have permission to access this resource".to_string(),
-            error: "insufficient-permissions".to_string(),
-        });
-    }
+    ensure_can_change_event(state, *event_id, *user_id, "update").await?;
 
     let json_value = match serde_json::to_value(data) {
         Ok(v) => v,

@@ -6,6 +6,8 @@ body:
   content: |-
     {
         "columns": ["event_id", "event_name", "event_start", "event_end"],
+        "association_type": null,
+        "associated_id": null,
         "from": "2026-01-01T00:00:00Z",
         "to": "2026-01-08T00:00:00Z",
         "limit": 100,

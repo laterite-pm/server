@@ -1,4 +1,9 @@
 $kind: http-request
-url: "{{host}}/api/internal/planner/shared"
+url: "{{host}}/api/internal/planner/shared?permission=read"
 method: GET
+queryParams:
+  - key: permission
+    value: read
+    disabled: false
+    description: ""
 order: 1000
