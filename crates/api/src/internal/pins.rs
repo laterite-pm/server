@@ -9,27 +9,34 @@ use actix_web::{
 };
 use serde::Deserialize;
 use serde_json::json;
+use uuid::Uuid;
 
 use laterite_core::database::tables::{Pins, Table};
 use laterite_core::{
-    database::{ query_v1::JsonRow, query::{col, Join, Select}, },
-    entities::pins,
+    database::{
+        query::{col, or, Join, Select},
+        query_v1::JsonRow,
+    },
+    entities::{
+        pins::{self, PinType},
+        users::has_permissions,
+    },
     request::params::Columns,
     utils::error::LateriteError,
     AppState,
 };
 
 pub fn pins_router() -> Scope {
-    return web::scope("/pins")
+    web::scope("/pins")
         .service(get_pins)
         .service(create_pin)
         .service(set_pin_order)
-        .service(delete_pin);
+        .service(delete_pin)
 }
 
 #[derive(Deserialize)]
 struct PinsQuery {
-    pin_type: String,
+    pin_type: PinType,
     columns: Columns,
     limit: Option<u32>,
     offset: Option<u32>,
@@ -43,33 +50,83 @@ pub async fn get_pins(
 ) -> Result<HttpResponse, LateriteApiError> {
     let columns = query.columns.checked(Pins::COLUMNS)?;
 
-    Ok(match Select::new("pins", &state)
+    let mut select = Select::new("pins", &state)
         .columns(columns)
         .limit(query.limit)
         .offset(query.offset)
-        .filter(col("pin_type").eq(query.pin_type.clone()))
+        .filter(col("pin_type").eq(query.pin_type.as_str()))
         .filter(col("pin_user_id").eq(*user_id))
         .order_by(vec!["pin_order_key".to_string(), "pin_id".to_string()])
-        .collate("C".to_string())
-        .join(Some(
-            Join::left("projects", "pin_associated_id", "project_id").columns([
-                "project_name",
-                "project_icon",
-                "project_color",
-            ]),
-        ))
-        .fetch_all::<JsonRow>()
-        .await
-    {
-        Ok(d) => HttpResponse::Ok().json(d),
-        Err(e) => HttpResponse::InternalServerError().json(e),
-    })
+        .collate("C".to_string());
+
+    match query.pin_type {
+        PinType::Project => {
+            select = select.join(Some(
+                Join::inner("projects", "pin_associated_id", "project_id").columns([
+                    "project_name",
+                    "project_icon",
+                    "project_color",
+                ]),
+            ));
+
+            // Keep only projects the caller may still open so revoked projects
+            // do not leak their metadata through an old pin.
+            if !has_permissions(*user_id, &[], &["projects:read"], &state).await? {
+                select = select
+                    .join(Some(
+                        Join::left(
+                            "project_associations",
+                            "pin_associated_id",
+                            "project_association_project_id",
+                        )
+                        .columns(Vec::<&str>::new())
+                        .filter(
+                            col("project_association_type")
+                                .table("project_associations")
+                                .eq("user"),
+                        )
+                        .filter(
+                            col("project_association_associated_id")
+                                .table("project_associations")
+                                .eq(*user_id),
+                        ),
+                    ))
+                    .join(Some(
+                        Join::left_lateral(
+                            "user_permissions",
+                            "pin_associated_id",
+                            "resource_id",
+                        )
+                        .columns(Vec::<&str>::new())
+                        .filter(col("user_id").table("user_permissions").eq(*user_id))
+                        .filter(
+                            col("permission")
+                                .table("user_permissions")
+                                .eq("projects:read"),
+                        )
+                        .limit(1),
+                    ))
+                    .filter_group(or(&[
+                        col("project_association_id")
+                            .table("project_associations")
+                            .is_not_null(),
+                        col("permission_id")
+                            .table("user_permissions")
+                            .is_not_null(),
+                    ]));
+            }
+        }
+    }
+
+    let pins = select.fetch_all::<JsonRow>().await?;
+
+    Ok(HttpResponse::Ok().json(pins))
 }
 
 #[derive(Deserialize)]
 struct AddPinBody {
-    associated_id: String,
-    pin_type: String,
+    associated_id: Uuid,
+    pin_type: PinType,
 }
 
 #[post("create")]
@@ -78,17 +135,11 @@ pub async fn create_pin(
     user_id: UserId,
     body: web::Json<AddPinBody>,
 ) -> Result<HttpResponse, LateriteApiError> {
-    match pins::create_pin(
-        &app_data,
-        body.associated_id.clone(),
-        body.pin_type.clone(),
-        user_id.to_string(),
-    )
-    .await
-    {
-        Ok(v) => return Ok(HttpResponse::Ok().json(json!({"pin_id": v}))),
-        Err(e) => return Ok(HttpResponse::InternalServerError().json(e)),
-    };
+    match pins::create_pin(&app_data, body.associated_id, body.pin_type, *user_id).await {
+        Ok(pin_id) => Ok(HttpResponse::Ok().json(json!({"pin_id": pin_id}))),
+        Err(e) if e.error == "project-not-found" => Ok(HttpResponse::NotFound().json(e)),
+        Err(e) => Err(e.into()),
+    }
 }
 
 #[patch("{pin_id}/set-order")]
