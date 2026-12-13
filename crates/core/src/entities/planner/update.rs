@@ -7,17 +7,18 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::{
+    utils::error::LateriteError,
+    AppState,
     {
-        entities::activity::{ActivityLogEntity, CreateActivityLogData},
         actor::Actor,
         database::{
             query::{col, Select, Update},
             query_v1::JsonRow,
         },
-        entities::planner::PlannerEvent,
+        entities::activity::{ActivityLogEntity, CreateActivityLogData},
+        entities::planner::{can_manage_planner, PlannerEvent},
+        risk::{RiskEvent, RiskEventType},
     },
-    utils::error::LateriteError,
-    AppState,
 };
 
 pub async fn update_planner_event(
@@ -35,6 +36,43 @@ pub async fn update_planner_event(
         return Err(LateriteError {
             message: format!("Planner event with ID '{}' does not exist", event_id),
             error: "event-not-found".to_string(),
+        });
+    }
+
+    // An event can only be changed by someone who manages every planner it
+    // is on. This really does not feel like the right approach though, might want to rethink this.
+    let owners: Vec<Uuid> = Select::new("event_associations", state)
+        .column("event_association_associated_id")
+        .filter(col("event_association_event_id").eq(*event_id))
+        .filter(col("event_association_type").eq("user"))
+        .fetch_all::<(Uuid,)>()
+        .await?
+        .into_iter()
+        .map(|(owner,)| owner)
+        .collect();
+
+    let mut manageable = !owners.is_empty();
+    for owner in &owners {
+        if !can_manage_planner(state, *owner, *user_id).await? {
+            manageable = false;
+            break;
+        }
+    }
+
+    if !manageable {
+        RiskEvent {
+            event_type: RiskEventType::AccessDenied,
+            user_id: Some(*user_id),
+            ip: None,
+            resource_id: Some(*event_id),
+            meta: None,
+        }
+        .record(state)
+        .await;
+
+        return Err(LateriteError {
+            message: "You do not have permission to access this resource".to_string(),
+            error: "insufficient-permissions".to_string(),
         });
     }
 
@@ -60,11 +98,14 @@ pub async fn update_planner_event(
         }
     };
 
+    let mut tx = state.db_pool.begin().await?;
+
     let keys: Vec<String> = object.keys().cloned().collect();
     let old_values = Select::new("planner_events", state)
         .columns(keys)
         .filter(col("event_id").eq(*event_id))
-        .fetch_one::<JsonRow>()
+        .for_update()
+        .fetch_one_with::<_, JsonRow>(&mut *tx)
         .await?;
 
     let mut update = Update::new("planner_events", state).filter(col("event_id").eq(*event_id));
@@ -77,10 +118,13 @@ pub async fn update_planner_event(
                 serde_json::Value::String(s) => serde_json::from_str(s).unwrap_or(value.clone()),
                 _ => value.clone(),
             };
-            changes.insert(key.clone(), json!({
-                "from": old_values_json.get(&key).cloned().unwrap_or(serde_json::Value::Null),
-                "to": parsed_value
-            }));
+            changes.insert(
+                key.clone(),
+                json!({
+                    "from": old_values_json.get(&key).cloned().unwrap_or(serde_json::Value::Null),
+                    "to": parsed_value
+                }),
+            );
         }
 
         if let Some(value) = value.as_str() {
@@ -96,7 +140,7 @@ pub async fn update_planner_event(
         }
     }
 
-    update.execute().await?;
+    update.execute_with(&mut *tx).await?;
 
     if !changes.is_empty() {
         CreateActivityLogData {
@@ -107,9 +151,11 @@ pub async fn update_planner_event(
             log_meta: Some(serde_json::Value::Object(changes)),
             log_user_id: Actor::user(*user_id)?,
         }
-        .insert(state)
+        .insert_with(&mut *tx, state)
         .await?;
     }
+
+    tx.commit().await?;
 
     Ok(())
 }

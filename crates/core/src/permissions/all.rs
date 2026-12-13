@@ -3,7 +3,8 @@
 
 use crate::{
     entities::fields::FIELD_PERMISSIONS, entities::files::FILE_PERMISSIONS,
-    entities::projects::PROJECT_PERMISSIONS, entities::roles::ROLE_PERMISSIONS, entities::settings::SETTING_PERMISSIONS,
+    entities::planner::PLANNER_PERMISSIONS, entities::projects::PROJECT_PERMISSIONS,
+    entities::roles::ROLE_PERMISSIONS, entities::settings::SETTING_PERMISSIONS,
     entities::tasks::TASK_PERMISSIONS, entities::users::USER_PERMISSIONS,
 };
 use std::sync::LazyLock;
@@ -17,6 +18,7 @@ pub const SCOPED_PERMISSIONS: &[(&str, &[&str])] = &[
     ("users", USER_PERMISSIONS),
     ("roles", ROLE_PERMISSIONS),
     ("settings", SETTING_PERMISSIONS),
+    ("planner", PLANNER_PERMISSIONS),
 ];
 
 // All Laterite permissions in one big vec

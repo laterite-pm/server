@@ -40,6 +40,9 @@ struct CreateTaskEventsBody {
     events: Vec<TaskEvent>,
 }
 
+/// Puts the time slots on the planner of every user in `user`, each linked to
+/// the task. The caller has to be able to open the task and to manage the
+/// planner of each of those users.
 #[post("schedule")]
 pub async fn schedule_task_events(
     state: Data<AppState>,
@@ -64,14 +67,12 @@ pub async fn schedule_task_events(
         })
         .collect::<Vec<planner::CreatePlannerEventData>>();
 
-    for event in events {
-        match planner::create_planner_event(&state, &event, *user_id).await {
-            Ok(_) => (),
-            Err(e) => {
-                return Ok(HttpResponse::InternalServerError().json(e));
-            }
-        };
+    match planner::create_planner_events(&state, &events, *user_id).await {
+        Ok(_) => Ok(HttpResponse::NoContent().finish()),
+        Err(e) if matches!(e.error.as_str(), "task-not-found" | "user-not-found") => {
+            Ok(HttpResponse::NotFound().json(e))
+        }
+        Err(e) if e.error == "missing-associated-id" => Ok(HttpResponse::BadRequest().json(e)),
+        Err(e) => Err(e.into()),
     }
-
-    Ok(HttpResponse::NoContent().finish())
 }

@@ -8,14 +8,16 @@ use sqlx::prelude::FromRow;
 use uuid::Uuid;
 
 use crate::{
-    {
-        entities::activity::{ActivityLogEntity, CreateActivityLogData},
-        actor::Actor,
-        database::query::Insert,
-        entities::planner::{create_planner_event_association, CreatePlannerEventAssociationData},
-    },
     utils::error::LateriteError,
     AppState,
+    {
+        actor::Actor,
+        database::query::Insert,
+        entities::activity::{ActivityLogEntity, CreateActivityLogData},
+        entities::planner::ensure_can_manage_planner,
+        entities::tasks::{ensure_task_access, task_exists},
+        entities::users::user_exists,
+    },
 };
 
 #[derive(FromRow, Debug)]
@@ -46,75 +48,120 @@ pub struct CreatePlannerEventData {
     pub resource_type: Option<String>,
 }
 
-/// Creates a new planner event in the database.
-///
-/// # Arguments
-///
-/// * `state` - Application state
-/// * `data` - Planner event data to be inserted into the database.
-///
-/// # Returns
-///
-/// * `Result<Uuid, LateriteError>` - Returns the generated event ID on success or a LateriteError on failure.
-pub async fn create_planner_event(
+pub async fn create_planner_events(
     state: &AppState,
-    data: &CreatePlannerEventData,
+    events: &[CreatePlannerEventData],
     user_id: Uuid,
-) -> Result<Uuid, LateriteError> {
-    let mut insert = Insert::new("planner_events", state)
-        .set("event_name", data.event_name.clone())
-        .set("event_description", data.event_description.clone())
-        .set("event_start", data.event_start)
-        .set("event_end", data.event_end)
-        .entity_column("event_id")
-        .returning("event_id");
-
-    if data.resource_id.is_some() ^ data.resource_type.is_some() {
-        return Err(LateriteError {
-            message: "Both `resource_id` and `resource_type` must be provided to link a resource to an event; received only one of them.".to_string(),
-            error: "incomplete-resource-link".to_string()
-         });
+) -> Result<Vec<Uuid>, LateriteError> {
+    if events.is_empty() {
+        return Ok(Vec::new());
     }
 
-    if let (Some(resource_id), Some(resource_type)) = (data.resource_id, data.resource_type.clone())
-    {
-        insert = insert
-            .set("event_resource_id", resource_id)
-            .set("event_resource_type", resource_type);
+    for data in events {
+        if data.resource_id.is_some() ^ data.resource_type.is_some() {
+            return Err(LateriteError {
+                message: "Both `resource_id` and `resource_type` must be provided to link a resource to an event; received only one of them.".to_string(),
+                error: "incomplete-resource-link".to_string(),
+            });
+        }
+
+        if data.association_type.as_deref() != Some("user") {
+            return Err(LateriteError {
+                message: "An event can only be put on the planner of 'user'".to_string(),
+                error: "invalid-association-type".to_string(),
+            });
+        }
+
+        if data.associated_id.is_empty() {
+            return Err(LateriteError {
+                message: "An event has to be put on at least one planner".to_string(),
+                error: "missing-associated-id".to_string(),
+            });
+        }
+
+        // For now the only linked resource type can be a task, later we might want to change this
+        if let (Some(task_id), Some(resource_type)) =
+            (data.resource_id, data.resource_type.as_deref())
+        {
+            if resource_type != "task" {
+                return Err(LateriteError {
+                    message: format!(
+                        "An event can only be linked to a task, not to a '{resource_type}'"
+                    ),
+                    error: "invalid-resource-type".to_string(),
+                });
+            }
+
+            ensure_task_access(state, Some(task_id), user_id).await?;
+            task_exists(state, task_id).await?;
+        }
+
+        for associated_id in &data.associated_id {
+            if *associated_id == user_id {
+                continue;
+            }
+
+            ensure_can_manage_planner(state, *associated_id, user_id).await?;
+            user_exists(state, associated_id).await?;
+        }
     }
 
-    if let Some(all_day) = data.event_all_day {
-        insert = insert.set("event_all_day", all_day);
-    }
+    let mut tx = state.db_pool.begin().await?;
+    let mut event_ids = Vec::with_capacity(events.len());
 
-    if let Some(dissalow_overlap) = data.event_disallow_overlap {
-        insert = insert.set("event_disallow_overlap", dissalow_overlap)
-    }
+    for data in events {
+        let mut insert = Insert::new("planner_events", state)
+            .set("event_name", data.event_name.clone())
+            .set("event_description", data.event_description.clone())
+            .set("event_start", data.event_start)
+            .set("event_end", data.event_end)
+            .entity_column("event_id")
+            .returning("event_id");
 
-    let event = insert.fetch_one::<ReturningPlannerEvent>().await?;
+        if let (Some(resource_id), Some(resource_type)) =
+            (data.resource_id, data.resource_type.clone())
+        {
+            insert = insert
+                .set("event_resource_id", resource_id)
+                .set("event_resource_type", resource_type);
+        }
 
-    for associated_id in &data.associated_id {
-        create_planner_event_association(
-            state,
-            &CreatePlannerEventAssociationData {
-                event_association_associated_id: *associated_id,
-                event_association_event_id: event.event_id,
-                event_association_type: data.association_type.clone(),
-            },
-        )
+        if let Some(all_day) = data.event_all_day {
+            insert = insert.set("event_all_day", all_day);
+        }
+
+        if let Some(dissalow_overlap) = data.event_disallow_overlap {
+            insert = insert.set("event_disallow_overlap", dissalow_overlap)
+        }
+
+        let event = insert
+            .fetch_one_with::<_, ReturningPlannerEvent>(&mut *tx)
+            .await?;
+
+        for associated_id in &data.associated_id {
+            Insert::new("event_associations", state)
+                .set("event_association_associated_id", *associated_id)
+                .set("event_association_event_id", event.event_id)
+                .set("event_association_type", data.association_type.clone())
+                .execute_with(&mut *tx)
+                .await?;
+        }
+
+        CreateActivityLogData {
+            log_entity: ActivityLogEntity::PlannerEvent,
+            log_action: "create".to_string(),
+            log_entity_id: event.event_id,
+            log_associated_id: data.associated_id.first().copied(),
+            log_meta: None,
+            log_user_id: Actor::user(user_id)?,
+        }
+        .insert_with(&mut *tx, state)
         .await?;
+
+        event_ids.push(event.event_id);
     }
 
-    CreateActivityLogData {
-        log_entity: ActivityLogEntity::PlannerEvent,
-        log_action: "create".to_string(),
-        log_entity_id: event.event_id,
-        log_associated_id: data.associated_id.first().copied(),
-        log_meta: None,
-        log_user_id: Actor::user(user_id)?,
-    }
-    .insert(state)
-    .await?;
+    tx.commit().await?;
 
-    Ok(event.event_id)
+    Ok(event_ids)
 }

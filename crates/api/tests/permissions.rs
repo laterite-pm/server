@@ -489,10 +489,20 @@ async fn without_a_token_every_route_that_needs_no_body_answers_401() {
     for route in access(&api).await {
         requests.push((route.what, route.request()));
     }
-    requests.push((
-        "the organisation settings",
-        test::TestRequest::get().uri("/internal/settings/organisation"),
-    ));
+    requests.extend([
+        (
+            "the organisation settings",
+            test::TestRequest::get().uri("/internal/settings/organisation"),
+        ),
+        (
+            "who may manage the planner of the caller",
+            test::TestRequest::get().uri("/internal/planner/share"),
+        ),
+        (
+            "the planners the caller may manage",
+            test::TestRequest::get().uri("/internal/planner/shared"),
+        ),
+    ]);
 
     for (what, request) in requests {
         let (status, refused) = api.unsigned(request).await;

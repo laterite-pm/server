@@ -8,13 +8,19 @@ use serde_json::Value;
 use sqlx::prelude::FromRow;
 use uuid::Uuid;
 
-mod associations;
+mod access;
 mod create;
+mod share;
 mod update;
 
-pub use associations::{create_planner_event_association, CreatePlannerEventAssociationData};
-pub use create::{create_planner_event, CreatePlannerEventData};
+pub use access::{can_manage_planner, ensure_can_manage_planner};
+pub use create::{create_planner_events, CreatePlannerEventData};
+pub use share::{get_managed_planners, get_planner_managers, share_planner, stop_sharing_planner};
 pub use update::update_planner_event;
+
+/// Held on a user, `manage` is for their planner. Held everywhere, it is for
+/// every planner.
+pub const PLANNER_PERMISSIONS: &[&str] = &["manage"];
 
 #[optional_fields]
 #[derive(Serialize, Deserialize, Clone, FromRow, Debug)]
