@@ -1,44 +1,12 @@
-[![Laterite](https://laterite.app/github-readme-banner.png)](https://laterite.app)
+docker compose up
 
-# Laterite server
-
-[![Latest release](https://img.shields.io/github/v/release/laterite-pm/server)](https://github.com/laterite-pm/server/releases/latest)
-[![Tests](https://github.com/laterite-pm/server/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/laterite-pm/server/actions/workflows/test.yml)
-[![Licence: AGPL-3.0](https://img.shields.io/github/license/laterite-pm/server)](LICENSE)
-[![Docker image](https://img.shields.io/badge/ghcr.io-laterite--pm%2Fserver-blue?logo=docker&logoColor=white)](https://github.com/laterite-pm/server/pkgs/container/server)
-
-Backend for [Laterite](https://laterite.app), a self-hosted project management tool.
-
-This repository contains the HTTP API server (`laterite-server`), the administration CLI (`laterite`), and the scheduled backup daemon (`laterite-backup`). The web and desktop client lives in [laterite-pm/client](https://github.com/laterite-pm/client).
-
-> Laterite is in early development and breaking changes should be expected between releases.
-
-## Requirements
-
-- PostgreSQL
-- File storage on local disk, an S3-compatible bucket, or Google Cloud Storage
-
-## Local development
-
-You will need Docker and a Rust toolchain (used to run the CLI on the host).
-
-1. Copy the example configuration. Its defaults match the `docker-compose.yml` stack:
-
-   ```sh
-   cp config.example.toml config.toml
-   ```
-
-2. Start PostgreSQL, the server (rebuilt automatically on changes), Mailpit, and local MinIO / GCS emulators:
-
-   ```sh
-   docker compose up
-   ```
+````
 
 3. Apply the database migrations from the host. With `--dev`, the CLI rewrites the Docker database address (`postgres:5432`) to `localhost:54`. Re-run this command after pulling new migration files in `db/`:
 
-   ```sh
-   cargo run -p laterite-cli -- --dev db migrate
-   ```
+```sh
+cargo run -p laterite-cli -- --dev db migrate
+````
 
 4. Register an initial admin account:
 
