@@ -1,0 +1,13 @@
+{
+  "altertable": {
+    "lt_planner_events": {
+      "addcolumn": {
+        "event_color": {
+          "length": 50,
+          "null": true,
+          "type": "VARCHAR"
+        }
+      }
+    }
+  }
+}

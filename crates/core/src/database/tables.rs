@@ -148,6 +148,7 @@ pub struct PlannerEvents {
     pub event_created: DateTime<Utc>,
     pub event_resource_id: Option<Uuid>,
     pub event_resource_type: Option<String>,
+    pub event_color: Option<String>,
 }
 
 #[derive(Table)]

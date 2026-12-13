@@ -36,6 +36,8 @@ pub struct CreatePlannerEventData {
     pub event_all_day: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_disallow_overlap: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub event_color: Option<String>,
 
     #[serde(default)]
     pub associated_id: Vec<Uuid>,
@@ -132,6 +134,10 @@ pub async fn create_planner_events(
 
         if let Some(dissalow_overlap) = data.event_disallow_overlap {
             insert = insert.set("event_disallow_overlap", dissalow_overlap)
+        }
+
+        if let Some(color) = data.event_color.clone().filter(|color| !color.is_empty()) {
+            insert = insert.set("event_color", color)
         }
 
         let event = insert

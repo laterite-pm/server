@@ -60,6 +60,7 @@ pub async fn schedule_task_events(
             event_end: e.end_time,
             event_all_day: Some(false),
             event_disallow_overlap: Some(true),
+            event_color: None,
             associated_id: body.user.clone(),
             association_type: Some("user".to_string()),
             resource_id: Some(path.task_id),

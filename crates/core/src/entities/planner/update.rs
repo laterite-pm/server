@@ -89,8 +89,8 @@ pub async fn update_planner_event(
     };
 
     let object = match json_value.as_object() {
-        Some(v) => v,
-        None => {
+        Some(v) if !v.is_empty() => v,
+        _ => {
             return Err(LateriteError {
                 message: "The body does not contain any data.".to_string(),
                 error: "empty-body".to_string(),
@@ -127,16 +127,23 @@ pub async fn update_planner_event(
             );
         }
 
-        if let Some(value) = value.as_str() {
-            if key == "event_start" || key == "event_end" {
-                let dt = value.parse::<DateTime<Utc>>().map_err(|e| LateriteError {
-                    message: format!("Invalid datetime for {}: {}", key, e),
-                    error: "invalid-datetime".to_string(),
-                })?;
-                update = update.set(&key, dt);
-            } else {
-                update = update.set(&key, value.to_string());
-            }
+        if key == "event_start" || key == "event_end" {
+            let Some(raw) = value.as_str() else {
+                continue;
+            };
+            let dt = raw.parse::<DateTime<Utc>>().map_err(|e| LateriteError {
+                message: format!("Invalid datetime for {}: {}", key, e),
+                error: "invalid-datetime".to_string(),
+            })?;
+            update = update.set(&key, dt);
+        } else if key == "event_color" && value.as_str() == Some("") {
+            update = update.set_null::<String>("event_color");
+        } else if key == "event_description" {
+            update = update.set(&key, value);
+        } else if let Some(b) = value.as_bool() {
+            update = update.set(&key, b);
+        } else if let Some(s) = value.as_str() {
+            update = update.set(&key, s.to_string());
         }
     }
 
