@@ -495,8 +495,11 @@ async fn without_a_token_every_route_that_needs_no_body_answers_401() {
             test::TestRequest::get().uri("/internal/settings/organisation"),
         ),
         (
-            "who may manage the planner of the caller",
-            test::TestRequest::get().uri("/internal/planner/share"),
+            "a planner event",
+            test::TestRequest::delete().uri(&format!(
+                "/internal/planner/events/{}",
+                Uuid::new_v4()
+            )),
         ),
         (
             "the planners the caller may manage",
