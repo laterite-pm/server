@@ -24,7 +24,7 @@ pub enum ActivityLogEntity {
 
 impl ActivityLogEntity {
     /// The string stored in `log_entity`. Matches the `kebab-case` serde renaming.
-    fn as_str(&self) -> &'static str {
+    pub fn as_str(&self) -> &'static str {
         match self {
             ActivityLogEntity::Comment => "comment",
             ActivityLogEntity::Directory => "directory",

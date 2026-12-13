@@ -405,6 +405,11 @@ async fn access(api: &Api) -> Vec<Access> {
             resource: Resource::Project(project),
             uri: format!("/internal/projects/{project}/overview"),
         },
+        Access {
+            what: "the activity of a project",
+            resource: Resource::Project(project),
+            uri: format!("/internal/activity?entity=project&entity_id={project}&columns=log_id"),
+        },
     ]
 }
 

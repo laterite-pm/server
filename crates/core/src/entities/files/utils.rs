@@ -55,6 +55,9 @@ pub async fn ensure_file_permission(
     let associations = Select::new("file_associations", state)
         .columns(["file_association_associated_id", "file_association_type"])
         .filter(col("file_association_file_id").eq(file_id))
+        .filter(col("file_association_type").in_values(&["project", "task"]))
+        .filter(col("file_association_associated_id").is_not_null())
+        .limit(100_000)
         .fetch_all::<FileAssociation>()
         .await?;
 
