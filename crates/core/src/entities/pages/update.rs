@@ -12,6 +12,7 @@ use crate::{
     actor::Actor,
     database::query::{col, Select, Update},
     entities::pages::{ensure_page_permission, Page},
+    entities::planner::ensure_planner_allows,
     utils::error::LateriteError,
     AppState,
 };
@@ -52,6 +53,11 @@ pub async fn update_page(
     let associated_id = old.page_associated_id.unwrap_or_default();
 
     ensure_page_permission(state, user_id, &association_type, &associated_id, "update").await?;
+
+    // Making a planner page is adding one
+    if data.page_type.as_deref() == Some("planner") {
+        ensure_planner_allows(state, &association_type, associated_id, *user_id, "read").await?;
+    }
 
     let mut update = Update::new("pages", state).filter(col("page_id").eq(*page_id));
     let mut changes = serde_json::Map::new();

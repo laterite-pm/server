@@ -31,7 +31,7 @@ struct ProjectDeleteSummary {
 /// What gets lost when the project is deleted: its untrashed tasks split by
 /// final status, its direct collaborators, the files on the project or on
 /// its tasks together with their recorded storage size, and the planner
-/// events scheduled for its tasks.
+/// events scheduled for its tasks or put on its own planner.
 #[get("delete-summary")]
 pub async fn get_project_delete_summary(
     state: Data<AppState>,
@@ -75,8 +75,12 @@ pub async fn get_project_delete_summary(
                 WHERE storage_stat_associated_id = $1 \
                     OR storage_stat_associated_id IN (SELECT task_id FROM project_tasks)) AS storage_size, \
             (SELECT COUNT(*) FROM {prefix}_planner_events \
-                WHERE event_resource_type = 'task' \
-                    AND event_resource_id IN (SELECT task_id FROM project_tasks)) AS planner_events"
+                WHERE (event_resource_type = 'task' \
+                    AND event_resource_id IN (SELECT task_id FROM project_tasks)) \
+                    OR event_id IN (SELECT event_association_event_id \
+                        FROM {prefix}_event_associations \
+                        WHERE event_association_associated_id = $1 \
+                            AND event_association_type = 'project')) AS planner_events"
     ))
     .bind(path.project_id)
     .fetch_one(&state.db_pool)

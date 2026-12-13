@@ -131,7 +131,7 @@ pub async fn delete_project(
         &[project_id],
     )
     .await?;
-    let event_ids = owned_resource_ids(
+    let mut event_ids = owned_resource_ids(
         &mut tx,
         state,
         "planner_events",
@@ -140,6 +140,24 @@ pub async fn delete_project(
         &[project_id],
     )
     .await?;
+    // The events on the planner of the project
+    event_ids.extend(
+        Select::new("event_associations", state)
+            .columns(Vec::<&str>::new())
+            .expression(
+                format!("{prefix}_event_associations.event_association_event_id"),
+                "resource_id",
+            )
+            .filter(col("event_association_associated_id").eq(project_id))
+            .filter(col("event_association_type").eq("project"))
+            .limit(100_000)
+            .fetch_all_with::<_, ResourceRow>(&mut *tx)
+            .await?
+            .into_iter()
+            .map(|row| row.resource_id),
+    );
+    event_ids.sort();
+    event_ids.dedup();
     let invite_ids = owned_resource_ids(
         &mut tx,
         state,

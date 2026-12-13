@@ -11,6 +11,7 @@ use crate::{
     actor::Actor,
     database::query::{col, Insert, Order, Select},
     entities::pages::{ensure_page_permission, Page},
+    entities::planner::ensure_planner_allows,
     utils::{error::LateriteError, order::generate_key_between},
     AppState,
 };
@@ -55,6 +56,11 @@ pub async fn create_page(
     user_id: &Uuid,
 ) -> Result<Uuid, LateriteError> {
     ensure_page_permission(state, user_id, association_type, associated_id, "create").await?;
+
+    // A planner page shows the planner, so it takes reading it
+    if matches!(data.page_type, PageType::Planner) {
+        ensure_planner_allows(state, association_type, *associated_id, *user_id, "read").await?;
+    }
 
     let order_key = match Select::new("pages", state)
         .column("page_order_key")
