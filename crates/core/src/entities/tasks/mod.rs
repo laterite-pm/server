@@ -33,9 +33,9 @@ pub use set_order::{set_task_order, SetTaskOrderData};
 pub use set_status::set_task_status;
 pub use update::update_task;
 pub use utils::{
-    ensure_section_access, ensure_task_access, get_subtask_ids, get_task_ancestor_ids,
-    get_task_parents, get_task_permission_associated_ids, get_task_section_associated_id,
-    is_task_collaborator, task_exists,
+    can_access_task, ensure_section_access, ensure_task_access, get_subtask_ids,
+    get_task_ancestor_ids, get_task_parents, get_task_permission_associated_ids,
+    get_task_section_associated_id, is_task_collaborator, task_exists,
 };
 use uuid::Uuid;
 

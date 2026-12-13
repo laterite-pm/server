@@ -173,40 +173,48 @@ where
     Ok(rows.into_iter().map(|(id,)| id).collect())
 }
 
+/// Whether `user_id` may read `task_id`: through `tasks:read` on it or on a
+/// resource it is associated with, or as a collaborator of it or of a task
+/// above it.
+pub async fn can_access_task(
+    state: &AppState,
+    task_id: Uuid,
+    user_id: Uuid,
+) -> Result<bool, LateriteError> {
+    let resource_ids = get_task_permission_associated_ids(state, task_id).await?;
+
+    Ok(has_permissions(user_id, &resource_ids, &["tasks:read"], state).await?
+        || is_task_collaborator(state, task_id, user_id).await?)
+}
+
 pub async fn ensure_task_access(
     state: &AppState,
     task_id: Option<Uuid>,
     user_id: Uuid,
 ) -> Result<(), LateriteError> {
-    let resource_ids = match task_id {
-        Some(task_id) => get_task_permission_associated_ids(state, task_id).await?,
-        None => Vec::new(),
+    let allowed = match task_id {
+        Some(task_id) => can_access_task(state, task_id, user_id).await?,
+        None => has_permissions(user_id, &[], &["tasks:read"], state).await?,
     };
 
-    if has_permissions(user_id, &resource_ids, &["tasks:read"], state).await? {
-        return Ok(());
-    }
-
-    if let Some(task_id) = task_id {
-        if is_task_collaborator(state, task_id, user_id).await? {
-            return Ok(());
+    if !allowed {
+        RiskEvent {
+            event_type: RiskEventType::AccessDenied,
+            user_id: Some(user_id),
+            ip: None,
+            resource_id: task_id,
+            meta: None,
         }
+        .record(state)
+        .await;
+
+        return Err(LateriteError {
+            message: "You do not have permission to access this resource".to_string(),
+            error: "insufficient-permissions".to_string(),
+        });
     }
 
-    RiskEvent {
-        event_type: RiskEventType::AccessDenied,
-        user_id: Some(user_id),
-        ip: None,
-        resource_id: task_id,
-        meta: None,
-    }
-    .record(state)
-    .await;
-
-    Err(LateriteError {
-        message: "You do not have permission to access this resource".to_string(),
-        error: "insufficient-permissions".to_string(),
-    })
+    Ok(())
 }
 
 /// Sections of a project's board need `tasks:update` on that project; a
