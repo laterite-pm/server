@@ -14,12 +14,12 @@ pub async fn apply_transformers(
     rows: &mut [JsonRow],
     state: &AppState,
 ) -> Result<(), LateriteError> {
-    for (table, column, transformer) in TRANSFORMERS {
+    for (table, column, owner_column, transformer) in TRANSFORMERS {
         if !should_transform(rows, tables, column, table) {
             continue;
         }
 
-        transformer(rows, column, state).await?;
+        transformer(rows, column, owner_column, state).await?;
     }
     Ok(())
 }

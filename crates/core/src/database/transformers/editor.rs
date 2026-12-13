@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 use sqlx::FromRow;
@@ -10,7 +10,7 @@ use uuid::Uuid;
 use crate::{
     {
         database::{
-            query::{col, Select},
+            query::{col, Join, Select},
             query_v1::JsonRow,
             transformers::TransformFut,
         },
@@ -20,59 +20,113 @@ use crate::{
 };
 
 #[derive(FromRow)]
-struct VariantRow {
-    variant_media_id: Uuid,
+struct AttachedVariant {
+    file_association_associated_id: Uuid,
+    file_association_file_id: Uuid,
     variant_id: Uuid,
     variant_label: String,
 }
 
+struct Image<'a> {
+    owner_id: Uuid,
+    file_id: Uuid,
+    node: &'a mut Value,
+}
+
+/// Gives the image nodes in `column` signed URLs for their variants.
+///
+/// An image is only signed when its file is attached to the resource in
+/// `owner_column`. Signing by `fileId` alone would hand out a URL for any
+/// file whose id someone pastes into their own content. A row selected
+/// without `owner_column` gets no URLs.
 pub fn editor_value_transformer<'a>(
     rows: &'a mut [JsonRow],
     column: &'a str,
+    owner_column: &'a str,
     state: &'a AppState,
 ) -> TransformFut<'a> {
     Box::pin(async move {
-        let mut image_nodes: Vec<(Uuid, &mut Value)> = Vec::new();
+        let mut images: Vec<Image> = Vec::new();
+
         for row in rows.iter_mut() {
-            collect_image_nodes(&mut row.0[column], &mut image_nodes);
+            let owner_id = row
+                .0
+                .get(owner_column)
+                .and_then(Value::as_str)
+                .and_then(|id| Uuid::parse_str(id).ok());
+
+            let Some(content) = row.0.get_mut(column) else {
+                continue;
+            };
+
+            let mut nodes = Vec::new();
+            collect_image_nodes(content, &mut nodes);
+
+            for (file_id, node) in nodes {
+                // The client saves the URLs it was given along with the content.
+                if let Some(node) = node.as_object_mut() {
+                    node.remove("urls");
+                }
+
+                if let Some(owner_id) = owner_id {
+                    images.push(Image { owner_id, file_id, node });
+                }
+            }
         }
 
-        if image_nodes.is_empty() {
+        if images.is_empty() {
             return Ok(());
         }
 
-        let mut file_ids: Vec<Uuid> = image_nodes.iter().map(|(id, _)| *id).collect();
-        file_ids.sort();
-        file_ids.dedup();
+        let owner_ids: Vec<Uuid> = images
+            .iter()
+            .map(|image| image.owner_id)
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .collect();
+        let file_ids: Vec<Uuid> = images
+            .iter()
+            .map(|image| image.file_id)
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .collect();
 
-        let variants = Select::new("media_variants", state)
-            .columns(["variant_media_id", "variant_id", "variant_label"])
-            .filter(col("variant_media_id").in_values(&file_ids))
-            .limit(1000)
-            .fetch_all::<VariantRow>()
+        // Matches any of the owners with any of the files. The lookup below
+        // only takes the variants of a file attached to the image's own owner.
+        let attached = Select::new("file_associations", state)
+            .columns(["file_association_associated_id", "file_association_file_id"])
+            .filter(col("file_association_associated_id").in_values(&owner_ids))
+            .filter(col("file_association_file_id").in_values(&file_ids))
+            .join(Some(
+                Join::inner("media_variants", "file_association_file_id", "variant_media_id")
+                    .columns(["variant_id", "variant_label"]),
+            ))
+            .limit(100_000)
+            .fetch_all::<AttachedVariant>()
             .await?;
 
-        let mut variants_by_file: HashMap<Uuid, Vec<(String, Uuid)>> = HashMap::new();
-        for v in variants {
-            variants_by_file
-                .entry(v.variant_media_id)
+        let mut variants: HashMap<(Uuid, Uuid), Vec<(String, Uuid)>> = HashMap::new();
+        for variant in attached {
+            variants
+                .entry((
+                    variant.file_association_associated_id,
+                    variant.file_association_file_id,
+                ))
                 .or_default()
-                .push((v.variant_label, v.variant_id));
+                .push((variant.variant_label, variant.variant_id));
         }
 
-        let mut urls_by_file: HashMap<Uuid, Value> = HashMap::new();
-        for (file_id, variants) in &variants_by_file {
-            let urls =
-                create_authenticated_image_urls(&state.auth_keys.encoding_key, *file_id, variants)?;
-            urls_by_file.insert(*file_id, serde_json::to_value(urls).unwrap());
-        }
-
-        for (file_id, node) in image_nodes {
-            let Some(urls) = urls_by_file.get(&file_id) else {
+        for image in images {
+            let Some(variants) = variants.get(&(image.owner_id, image.file_id)) else {
                 continue;
             };
-            let Value::Object(map) = node else { continue };
-            map.insert("urls".to_string(), urls.clone());
+
+            let urls = create_authenticated_image_urls(
+                &state.auth_keys.encoding_key,
+                image.file_id,
+                variants,
+            )?;
+            image.node["urls"] = serde_json::to_value(urls)?;
         }
 
         Ok(())
