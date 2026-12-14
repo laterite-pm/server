@@ -28,6 +28,22 @@ RUN apt-get update && apt-get install -y \
 COPY --from=builder /app/target/release/laterite-server /usr/local/bin/laterite-server
 COPY --from=builder /app/target/release/laterite /usr/local/bin/laterite
 
+# A failed server would stop the container, and with it the place to run
+# `laterite db migrate`. Idle instead so `docker exec` keeps working.
+COPY --chmod=755 <<'EOF' /usr/local/bin/laterite-entrypoint
+#!/bin/sh
+trap 'kill "$child" 2>/dev/null; wait "$child"; exit' TERM INT
+
+laterite-server &
+child=$!
+wait "$child"
+
+echo "laterite-server exited with status $?. The container stays up so the laterite CLI can be used. Restart it once the problem is fixed." >&2
+sleep infinity &
+child=$!
+wait "$child"
+EOF
+
 EXPOSE 8080
 
-CMD ["laterite-server"]
+CMD ["laterite-entrypoint"]
