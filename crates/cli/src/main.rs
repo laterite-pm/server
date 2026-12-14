@@ -4,8 +4,9 @@
 use clap::{Parser, Subcommand};
 use std::sync::OnceLock;
 
+use laterite_core::auth::init_auth_keys;
 use laterite_core::config::get::get_config;
-use laterite_core::database::{connect::connect, token::init_auth_keys};
+use laterite_core::database::connect::connect;
 use laterite_core::AppState;
 
 mod auth;

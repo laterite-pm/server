@@ -9,11 +9,9 @@ use std::{sync::Arc, time::Duration};
 
 use chrono::{DateTime, Utc};
 use laterite_core::{
+    auth::init_auth_keys,
     config::{Config, QueueBackend},
-    database::{
-        query::{col, Insert, Select, Update},
-        token::init_auth_keys,
-    },
+    database::query::{col, Insert, Select, Update},
     queue::{enqueue, enqueue_with, spawn, EnqueueOptions, Job},
     AppState,
 };

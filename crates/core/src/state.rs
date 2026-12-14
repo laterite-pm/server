@@ -4,8 +4,8 @@
 use sqlx::{Pool, Postgres};
 use tokio::sync::broadcast;
 
+use crate::auth::AuthKeys;
 use crate::config::Config;
-use crate::database::token::AuthKeys;
 use crate::mail::Mailer;
 use crate::storage::Storage;
 use crate::entities::notifications::NotificationEvent;

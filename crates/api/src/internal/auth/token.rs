@@ -7,8 +7,7 @@ use actix_web::{
     HttpRequest, HttpResponse, Scope,
 };
 use laterite_core::{
-    auth::{redeem_handoff_code, refresh_session, revoke_session},
-    database::token::authenticate,
+    auth::{authenticate, redeem_handoff_code, refresh_session, revoke_session},
     risk,
     AppState,
 };

@@ -6,6 +6,5 @@ pub mod connect;
 pub mod query;
 pub mod query_v1;
 pub mod tables;
-pub mod token;
 pub mod transform;
 mod transformers;

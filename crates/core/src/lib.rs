@@ -48,7 +48,7 @@
 //! let config = laterite_core::config::get::get_config(args.dev)?;
 //! let db = &config.database;
 //! let state = AppState {
-//!     auth_keys: laterite_core::database::token::init_auth_keys(&config.auth.key_file).await?,
+//!     auth_keys: laterite_core::auth::init_auth_keys(&config.auth.key_file).await?,
 //!     db_pool: laterite_core::database::connect::connect(
 //!         &db.host, db.port, &db.username, &db.password, &db.database,
 //!     ).await?,

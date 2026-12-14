@@ -10,7 +10,7 @@ use actix_web::{http::StatusCode, test, web, App};
 use laterite_api::{internal_api_router, public_api_router};
 use laterite_core::{
     actor::{Actor, SystemActor},
-    database::token::init_auth_keys,
+    auth::init_auth_keys,
     entities::users::{grant_permissions, UserPermission},
     permissions::ALL_PERMISSIONS,
     storage::Storage,

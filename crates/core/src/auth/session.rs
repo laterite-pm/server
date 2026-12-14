@@ -10,11 +10,9 @@ use rand::{rngs::OsRng, RngCore};
 use ring::digest::{digest, SHA256};
 use uuid::Uuid;
 
+use super::{access_token_session_id, create_access_token, Tokens};
 use crate::{
-    database::{
-        query::{col, or, Delete, Insert, Select, Update},
-        token::{access_token_session_id, create_access_token, Tokens},
-    },
+    database::query::{col, or, Delete, Insert, Select, Update},
     risk::{self, RiskEvent, RiskEventType, RiskSubject},
     utils::error::LateriteError,
     AppState,

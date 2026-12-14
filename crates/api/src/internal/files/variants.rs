@@ -13,7 +13,8 @@ use sqlx::prelude::FromRow;
 use uuid::Uuid;
 
 use laterite_core::{
-    database::{ query::{col, Select}, token::decode_token, },
+    auth::decode_token,
+    database::query::{col, Select},
     storage::media_token_subject,
     utils::error::LateriteError,
     AppState,

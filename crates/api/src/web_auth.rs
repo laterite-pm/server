@@ -4,7 +4,7 @@
 //! HTTP-specific authentication helpers.
 //!
 //! These bridge actix's `HttpRequest` to the framework-agnostic token
-//! validation in `laterite_core::database::token`.
+//! validation in `laterite_core::auth`.
 
 use std::future::{ready, Ready};
 use std::ops::Deref;
@@ -12,7 +12,7 @@ use std::ops::Deref;
 use actix_web::{dev::Payload, http::StatusCode, web::Data, FromRequest, HttpRequest};
 use uuid::Uuid;
 
-use laterite_core::database::token::validate_access_token;
+use laterite_core::auth::validate_access_token;
 use laterite_core::utils::error::LateriteError;
 use laterite_core::AppState;
 
@@ -135,8 +135,8 @@ mod tests {
     use actix_web::test::{self, TestRequest};
     use actix_web::{HttpResponse, ResponseError};
     use laterite_core::{
+        auth::{create_access_token, init_auth_keys},
         config::Config,
-        database::token::create_access_token,
         storage::Storage,
         utils::error::LateriteError,
     };
@@ -163,7 +163,7 @@ mod tests {
         let storage = Storage::from_config(&config.storage).unwrap();
 
         AppState {
-            auth_keys: laterite_core::database::token::init_auth_keys(&config.auth.key_file)
+            auth_keys: init_auth_keys(&config.auth.key_file)
                 .await
                 .unwrap(),
             db_pool,

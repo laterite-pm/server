@@ -2,9 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use chrono::{Duration, Utc};
-use laterite_core::{
-    auth::{create_session, revoke_session, revoke_user_sessions},
-    database::token::{validate_access_token, Tokens},
+use laterite_core::auth::{
+    create_session, revoke_session, revoke_user_sessions, validate_access_token, Tokens,
 };
 use laterite_testing::{error_code, TestApp, CLIENT_IP};
 use uuid::Uuid;

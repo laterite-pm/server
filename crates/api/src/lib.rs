@@ -5,8 +5,9 @@ use actix_cors::Cors;
 use actix_web::{middleware::Logger, web, App, HttpServer};
 use log::{info, warn};
 
+use laterite_core::auth::init_auth_keys;
 use laterite_core::config::get::get_config;
-use laterite_core::database::{connect::connect, token::init_auth_keys};
+use laterite_core::database::connect::connect;
 use laterite_core::entities::settings::ensure_project_creator_role;
 use laterite_core::{queue, runner, AppState};
 

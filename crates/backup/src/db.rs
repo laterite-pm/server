@@ -1,11 +1,48 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
+#[cfg(unix)]
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 use chrono::Utc;
 use laterite_core::{config::ConfigDatabase, utils::LateriteError};
 use tokio::process::Command;
+use uuid::Uuid;
+
+struct RestoreTempDir(PathBuf);
+
+impl Drop for RestoreTempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn create_restore_script() -> Result<(RestoreTempDir, PathBuf), LateriteError> {
+    let dir = std::env::temp_dir().join(format!("laterite-restore-{}", Uuid::new_v4()));
+
+    let mut dir_builder = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    dir_builder.mode(0o700);
+    dir_builder.create(&dir).map_err(|e| LateriteError {
+        message: format!("Failed to create temporary restore directory: {e}"),
+        error: "backup-restore-error".to_string(),
+    })?;
+
+    let guard = RestoreTempDir(dir);
+    let script_path = guard.0.join("restore.sql");
+
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    options.mode(0o600);
+    options.open(&script_path).map_err(|e| LateriteError {
+        message: format!("Failed to create temporary restore script: {e}"),
+        error: "backup-restore-error".to_string(),
+    })?;
+
+    Ok((guard, script_path))
+}
 
 /// Dumps `db` in `pg_dump` custom format to `<directory>/<database>/` and
 /// returns the path of the dump.
@@ -81,11 +118,7 @@ pub async fn dump_db(db: &ConfigDatabase, directory: &Path) -> Result<PathBuf, L
 pub async fn restore_db(db: &ConfigDatabase, filepath: &Path) -> Result<(), LateriteError> {
     // Converted to SQL up front. Piping pg_restore into psql would commit a
     // half-restored database if pg_restore died midway.
-    let script_path = std::env::temp_dir().join(format!(
-        "laterite-restore-{}-{}.sql",
-        db.database,
-        std::process::id()
-    ));
+    let (_temp_dir, script_path) = create_restore_script()?;
 
     let output = Command::new("pg_restore")
         // The dump may come from an environment with a different database user.
@@ -102,8 +135,6 @@ pub async fn restore_db(db: &ConfigDatabase, filepath: &Path) -> Result<(), Late
         })?;
 
     if !output.status.success() {
-        let _ = tokio::fs::remove_file(&script_path).await;
-
         return Err(LateriteError {
             message: format!(
                 "pg_restore failed for {}: {}",
@@ -139,14 +170,11 @@ pub async fn restore_db(db: &ConfigDatabase, filepath: &Path) -> Result<(), Late
         .env("PGPASSWORD", &db.password)
         .stdout(std::process::Stdio::null())
         .output()
-        .await;
-
-    let _ = tokio::fs::remove_file(&script_path).await;
-
-    let output = output.map_err(|e| LateriteError {
-        message: format!("Failed to run psql: {e}"),
-        error: "backup-restore-error".to_string(),
-    })?;
+        .await
+        .map_err(|e| LateriteError {
+            message: format!("Failed to run psql: {e}"),
+            error: "backup-restore-error".to_string(),
+        })?;
 
     if !output.status.success() {
         return Err(LateriteError {
@@ -160,4 +188,28 @@ pub async fn restore_db(db: &ConfigDatabase, filepath: &Path) -> Result<(), Late
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn restore_temp_script_is_private_random_and_removed_on_drop() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let (dir_a, script_a) = create_restore_script().unwrap();
+        let (dir_b, script_b) = create_restore_script().unwrap();
+
+        assert_ne!(dir_a.0, dir_b.0);
+        assert_eq!(std::fs::metadata(&dir_a.0).unwrap().permissions().mode() & 0o777, 0o700);
+        assert_eq!(std::fs::metadata(&script_a).unwrap().permissions().mode() & 0o777, 0o600);
+        assert!(script_b.exists());
+
+        let removed_dir = dir_a.0.clone();
+        drop(dir_a);
+        assert!(!removed_dir.exists());
+        assert!(!script_a.exists());
+    }
 }

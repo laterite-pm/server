@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use laterite_core::{
+    auth::decode_token,
     database::{
         query::{col, Insert, Select, Update},
         query_v1::JsonRow,
-        token::decode_token,
     },
     storage::media_token_subject,
 };

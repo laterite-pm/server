@@ -9,12 +9,9 @@ use ring::digest::{digest, SHA256};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{create_session, github, google};
+use super::{create_session, github, google, Tokens};
 use crate::{
-    database::{
-        query::{col, Insert, Select, Update},
-        token::Tokens,
-    },
+    database::query::{col, Insert, Select, Update},
     entities::settings::apply_default_theme,
     mail::app_url,
     queue::{enqueue, EnqueueOptions, Job},

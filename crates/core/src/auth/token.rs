@@ -1,6 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use std::str::FromStr;
+
+use chrono::{Duration, Utc};
+use jsonwebtoken::{decode, encode, Algorithm, DecodingKey, EncodingKey, Validation};
+use log::{error, warn};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
 use crate::{
     auth::create_session,
     utils::{
@@ -9,15 +17,6 @@ use crate::{
     },
     AppState,
 };
-use chrono::{Duration, Utc};
-use jsonwebtoken::{decode, encode, Algorithm, DecodingKey, EncodingKey, Validation};
-use log::{error, info, warn};
-use ring::signature::{Ed25519KeyPair, KeyPair};
-use serde::{Deserialize, Serialize};
-use std::path::Path;
-use std::str::FromStr;
-use std::{fs, path::PathBuf};
-use uuid::Uuid;
 
 #[derive(Serialize, Deserialize)]
 pub struct Claims {
@@ -63,20 +62,9 @@ pub fn create_access_token(
         encoding_key,
     )?;
 
-    return Ok(token);
+    Ok(token)
 }
 
-/// Decodes a JWT token and returns its claims.
-///
-/// # Arguments
-///
-/// * `token` - The JWT token to decode
-/// * `decoding_key` - The key used to decode the JWT token
-/// * `validate_exp` - Whether the expiration should be validated
-///
-/// # Returns
-///
-/// * `Result<Claims, LateriteError>` - Returns the token claims on success or a LateriteError on failure
 pub fn decode_token(
     token: &str,
     decoding_key: &DecodingKey,
@@ -90,16 +78,6 @@ pub fn decode_token(
     Ok(token_data.claims)
 }
 
-/// Validates an access token and returns the user ID if valid.
-///
-/// # Arguments
-///
-/// * `app_data` - Application state
-/// * `token` - The access token to validate
-///
-/// # Returns
-///
-/// * `Result<String, LateriteError>` - Returns the user ID on success or a LateriteError on failure
 pub fn validate_access_token(app_data: &AppState, token: &str) -> Result<Uuid, LateriteError> {
     match decode_access_token(token, &app_data.auth_keys.decoding_key) {
         Ok(user_id) => Ok(user_id),
@@ -166,78 +144,6 @@ fn access_claims(
     Ok(claims)
 }
 
-pub struct AuthKeys {
-    pub encoding_key: EncodingKey,
-    pub decoding_key: DecodingKey,
-}
-
-/// Initializes authentication keys for JWT token generation and validation.
-/// Loads existing keys from disk if available, otherwise generates new ones.
-///
-/// # Returns
-///
-/// * `AuthKeys` - Returns a struct containing both encoding and decoding keys
-pub async fn init_auth_keys(keyfile: &PathBuf) -> Result<AuthKeys, LateriteError> {
-    let key_path = Path::new(keyfile);
-
-    // Try to load existing keys
-    if key_path.exists() {
-        match fs::read(key_path) {
-            Ok(key_data) => {
-                info!("Loading existing authentication keys");
-                let encoding_key = EncodingKey::from_ed_der(&key_data);
-                let pair = Ed25519KeyPair::from_pkcs8(&key_data).unwrap();
-                let decoding_key = DecodingKey::from_ed_der(pair.public_key().as_ref());
-
-                return Ok(AuthKeys {
-                    encoding_key,
-                    decoding_key,
-                });
-            }
-            Err(e) => {
-                error!("Failed to read auth keys: {}", e);
-                return Err(LateriteError {
-                    message: "Failed to read authentication keys".to_string(),
-                    error: "auth-key-read-error".to_string(),
-                });
-            }
-        }
-    }
-
-    // Generate new keys if they don't exist
-    info!("Generating new authentication keys");
-    let doc = Ed25519KeyPair::generate_pkcs8(&ring::rand::SystemRandom::new()).unwrap();
-
-    // Save the new keys to disk
-    if let Err(e) = fs::write(key_path, doc.as_ref()) {
-        error!("Failed to save auth keys: {}", e);
-        return Err(LateriteError {
-            message: "Failed to save authentication keys".to_string(),
-            error: "auth-key-save-error".to_string(),
-        });
-    }
-
-    let encoding_key = EncodingKey::from_ed_der(doc.as_ref());
-    let pair = Ed25519KeyPair::from_pkcs8(doc.as_ref()).unwrap();
-    let decoding_key = DecodingKey::from_ed_der(pair.public_key().as_ref());
-
-    Ok(AuthKeys {
-        encoding_key,
-        decoding_key,
-    })
-}
-
-/// Authenticates a user with email and password.
-///
-/// # Arguments
-///
-/// * `app_data` - Application state
-/// * `email` - The user's email address
-/// * `password` - The user's password
-///
-/// # Returns
-///
-/// * `Result<Tokens, LateriteError>` - Returns access and refresh tokens on success or a LateriteError on failure
 pub async fn authenticate(
     app_data: &AppState,
     email: &str,
@@ -328,7 +234,10 @@ pub async fn authenticate(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ring::rand::SystemRandom;
+    use ring::{
+        rand::SystemRandom,
+        signature::{Ed25519KeyPair, KeyPair},
+    };
 
     struct Keys {
         encoding: EncodingKey,

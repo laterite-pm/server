@@ -6,10 +6,7 @@
 
 use chrono::{Duration, Utc};
 use jsonwebtoken::{encode, Algorithm, Header};
-use laterite_core::{
-    auth::{create_session, refresh_session},
-    database::token::{access_token_session_id, Tokens},
-};
+use laterite_core::auth::{access_token_session_id, create_session, refresh_session, Tokens};
 use serde::Serialize;
 use uuid::Uuid;
 

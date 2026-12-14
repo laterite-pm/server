@@ -26,8 +26,9 @@ use alphadb::{
     version_source::build_version_source_from_dir,
 };
 use laterite_core::{
+    auth::init_auth_keys,
     config::Config,
-    database::{connect::connect, query::Insert, token::init_auth_keys},
+    database::{connect::connect, query::Insert},
     storage::Storage,
     AppState,
 };
