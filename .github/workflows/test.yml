@@ -19,8 +19,7 @@ concurrency:
 jobs:
   test:
     name: Tests
-    # External PRs and forks run on GitHub's free runner instead of the paid Blacksmith one.
-    runs-on: ${{ github.event_name == 'push' && github.repository == 'laterite-pm/server' && 'blacksmith-32vcpu-ubuntu-2404' || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
 
     services:
       postgres:
