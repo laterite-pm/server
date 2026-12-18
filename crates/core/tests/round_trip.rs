@@ -461,7 +461,7 @@ async fn a_project_comes_back_from_an_export_and_an_import_apart_from_its_ids() 
 
     let before = document(&app, project_id, cli).await;
     let data = serde_json::from_value::<ProjectImport>(before.clone()).unwrap();
-    let copy = import_project(&app.state, data, "Laterite".to_string(), cli)
+    let copy = import_project(&app.state, data, "Laterite".to_string(), None, cli)
         .await
         .unwrap();
     let after = document(&app, copy, cli).await;

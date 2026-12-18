@@ -22,12 +22,12 @@ use crate::{
     database::query::{col, or, Insert, Order, Select},
     entities::{
         activity::{ActivityLogEntity, CreateActivityLogData},
-        fields::{validate_field_config, Field},
+        fields::{validate_field_config, Field, FieldType},
         projects::{ensure_project_access, project_exists},
         tasks::field_value_rows,
         users::{ensure_permissions, has_permissions},
     },
-    export::FORMAT_VERSION,
+    export::{resolve_value, Schedule, TemplateDate, FORMAT_VERSION},
     utils::{error::LateriteError, order::generate_key_between},
     AppState,
 };
@@ -53,8 +53,8 @@ pub struct TemplateTask {
     key: Uuid,
     name: String,
     description: Option<Value>,
-    due_start: Option<DateTime<Utc>>,
-    due_end: Option<DateTime<Utc>>,
+    due_start: Option<TemplateDate>,
+    due_end: Option<TemplateDate>,
     closed: Option<DateTime<Utc>>,
     section: Option<Uuid>,
     status: Option<Uuid>,
@@ -212,7 +212,8 @@ async fn assignee_list(
 /// to the sections and statuses the tasks may point at; a reference
 /// to a key it doesn't hold is dropped. `fields` holds the fields the tasks
 /// may have a value for, by their id in the project. A value for another
-/// field, or one that doesn't fit the field, is dropped as well.
+/// field, or one that doesn't fit the field, is dropped as well. Relative
+/// dates count from `schedule`, and fail the import without one.
 ///
 /// Every task gets a single `import` activity log entry. Nothing else is logged
 /// for it and nobody is notified. With `with_project` the entry holds the id
@@ -226,6 +227,7 @@ pub(super) async fn insert_tasks(
     tasks: Vec<TemplateTask>,
     keys: &HashMap<Uuid, Uuid>,
     fields: &HashMap<Uuid, ImportedField>,
+    schedule: Option<Schedule>,
     with_project: bool,
     actor: Actor,
 ) -> Result<usize, LateriteError> {
@@ -249,8 +251,18 @@ pub(super) async fn insert_tasks(
             .set("task_id", task_id)
             .set("task_name", task.name)
             .set("task_description", task.description)
-            .set("task_due_start", task.due_start)
-            .set("task_due_end", task.due_end)
+            .set(
+                "task_due_start",
+                task.due_start
+                    .map(|due| due.resolve(schedule.as_ref()))
+                    .transpose()?,
+            )
+            .set(
+                "task_due_end",
+                task.due_end
+                    .map(|due| due.resolve(schedule.as_ref()))
+                    .transpose()?,
+            )
             .set("task_closed", task.closed)
             .set(
                 "task_creator_id",
@@ -296,6 +308,10 @@ pub(super) async fn insert_tasks(
             // another field is left as it is, even when it reads like one.
             if imported.field.field_type.has_options() {
                 remap_keys(&mut value, keys);
+            }
+
+            if imported.field.field_type == FieldType::Date {
+                resolve_value(&mut value, schedule.as_ref())?;
             }
 
             // A tag the project has no option for is dropped on its own.
@@ -705,6 +721,7 @@ pub async fn import_task(
         vec![task],
         &keys,
         &fields,
+        None,
         false,
         actor,
     )

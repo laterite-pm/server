@@ -1,0 +1,33 @@
+$kind: http-request
+url: "{{host}}/api/internal/templates/import"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+        "template_name": "Client onboarding",
+        "data": {
+            "format_version": 1,
+            "project": {
+                "name": "Client onboarding",
+                "visibility": 0,
+                "due": { "day": 30 }
+            },
+            "statuses": [],
+            "fields": [],
+            "sections": [],
+            "pages": [],
+            "tasks": [
+                {
+                    "key": "deb68123-b3f1-45dd-80df-488618b09674",
+                    "name": "Kickoff call",
+                    "due_start": { "day": 0, "time": "10:00" },
+                    "due_end": { "day": 0, "time": "11:00" },
+                    "collaborators": [],
+                    "comments": [],
+                    "subtasks": []
+                }
+            ]
+        }
+    }
+order: 3000

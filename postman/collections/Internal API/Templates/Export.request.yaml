@@ -1,0 +1,6 @@
+$kind: http-request
+url: "{{host}}/api/internal/templates/:template_id/export"
+method: GET
+pathVariables:
+  template_id: ""
+order: 4000

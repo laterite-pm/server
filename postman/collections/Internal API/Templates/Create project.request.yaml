@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{host}}/api/internal/templates/:template_id/projects"
+method: POST
+pathVariables:
+  template_id: ""
+body:
+  type: json
+  content: |-
+    {
+        "name": "Onboarding Acme",
+        "start": "2027-01-04",
+        "timezone": "Europe/Amsterdam"
+    }
+order: 8000

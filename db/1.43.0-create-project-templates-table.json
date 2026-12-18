@@ -1,0 +1,49 @@
+{
+  "createtable": {
+    "lt_project_templates": {
+      "primary_key": "template_id",
+      "template_id": {
+        "type": "UUID",
+        "default": "gen_random_uuid()"
+      },
+      "template_name": {
+        "length": 255,
+        "type": "VARCHAR"
+      },
+      "template_description": {
+        "null": true,
+        "type": "TEXT"
+      },
+      "template_icon": {
+        "length": 100,
+        "null": true,
+        "type": "VARCHAR"
+      },
+      "template_color": {
+        "length": 100,
+        "null": true,
+        "type": "VARCHAR"
+      },
+      "template_data": {
+        "type": "JSONB"
+      },
+      "template_user_id": {
+        "null": true,
+        "type": "UUID"
+      },
+      "template_created": {
+        "default": "CURRENT_TIMESTAMP",
+        "type": "TIMESTAMPTZ"
+      },
+      "foreign_key": [
+        {
+          "name": "lt_project_templates_template_user_id_fkey",
+          "from": "template_user_id",
+          "to": "user_id",
+          "references": "lt_users",
+          "on_delete": "set null"
+        }
+      ]
+    }
+  }
+}

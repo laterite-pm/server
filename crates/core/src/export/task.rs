@@ -1,15 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
 use serde::Serialize;
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 use sqlx::FromRow;
 use uuid::Uuid;
 
 use super::{
+    date::{visit_date, visit_value, TemplateDate, Visit},
     project::{export_fields, TemplateField, TemplateSection, TemplateStatus},
     FORMAT_VERSION,
 };
@@ -32,9 +33,9 @@ pub struct TemplateTask {
     #[serde(skip_serializing_if = "Option::is_none")]
     description: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    due_start: Option<DateTime<Utc>>,
+    due_start: Option<TemplateDate>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    due_end: Option<DateTime<Utc>>,
+    due_end: Option<TemplateDate>,
     #[serde(skip_serializing_if = "Option::is_none")]
     closed: Option<DateTime<Utc>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -219,6 +220,37 @@ fn nest_subtasks(
             task
         })
         .collect()
+}
+
+pub(super) fn strip_tasks(tasks: &mut [TemplateTask]) {
+    for task in tasks {
+        task.closed = None;
+        task.assignee = None;
+        task.creator = None;
+        task.collaborators = json!([]);
+        task.comments = json!([]);
+        strip_tasks(&mut task.subtasks);
+    }
+}
+
+/// `date_fields` holds the keys of the fields whose values are dates.
+pub(super) fn visit_task_dates(
+    tasks: &mut [TemplateTask],
+    date_fields: &HashSet<String>,
+    visit: Visit,
+) {
+    for task in tasks {
+        visit_date(&mut task.due_start, visit);
+        visit_date(&mut task.due_end, visit);
+
+        for (field, value) in task.fields.iter_mut() {
+            if date_fields.contains(field) {
+                visit_value(value, visit);
+            }
+        }
+
+        visit_task_dates(&mut task.subtasks, date_fields, visit);
+    }
 }
 
 pub async fn export_task(

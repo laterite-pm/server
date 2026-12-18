@@ -107,6 +107,21 @@ pub struct Pages {
 }
 
 #[derive(Table)]
+#[table("project_templates")]
+pub struct ProjectTemplates {
+    pub template_id: Uuid,
+    pub template_name: String,
+    pub template_description: Option<String>,
+    pub template_icon: Option<String>,
+    pub template_color: Option<String>,
+    pub template_user_id: Option<Uuid>,
+    pub template_created: DateTime<Utc>,
+    // A whole project; `export_template` is the only way out.
+    #[hidden]
+    pub template_data: Value,
+}
+
+#[derive(Table)]
 #[table("status")]
 pub struct Statuses {
     pub status_color: String,

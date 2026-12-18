@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{host}}/api/internal/templates/create"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+        "project_id": "",
+        "timezone": "Europe/Amsterdam",
+        "template_name": "Client onboarding",
+        "template_description": "Kickoff to first delivery",
+        "template_icon": "rocket",
+        "template_color": "#6b7280"
+    }
+order: 2000

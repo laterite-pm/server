@@ -5,9 +5,13 @@
 //! exported row, so ids inside descriptions, page meta and field values
 //! already match the keys.
 
+mod date;
 mod project;
 mod task;
 
+pub use chrono_tz::Tz;
+pub(crate) use date::resolve_value;
+pub use date::{Schedule, TemplateDate};
 pub use project::{export_project, ProjectExport};
 pub use task::{export_task, TaskExport};
 

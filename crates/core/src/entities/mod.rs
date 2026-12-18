@@ -17,5 +17,6 @@ pub mod roles;
 pub mod settings;
 pub mod status;
 pub mod tasks;
+pub mod templates;
 pub mod themes;
 pub mod users;

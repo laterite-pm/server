@@ -24,7 +24,7 @@ use crate::{
         status::StatusType,
         users::ensure_permissions,
     },
-    export::FORMAT_VERSION,
+    export::{Schedule, TemplateDate, FORMAT_VERSION},
     utils::error::LateriteError,
     AppState,
 };
@@ -38,8 +38,9 @@ struct TemplateProject {
     icon: Option<String>,
     visibility: i32,
     status: Option<Uuid>,
-    due: Option<DateTime<Utc>>,
-    created: DateTime<Utc>,
+    due: Option<TemplateDate>,
+    /// Left out of a template, which is created at the time of the import.
+    created: Option<DateTime<Utc>>,
 }
 
 #[derive(Deserialize)]
@@ -220,11 +221,13 @@ pub(super) async fn insert_section(
 /// are matched to the ones of this instance, everything else is created anew,
 /// the fields with their options included.
 /// A user becomes the creator of the project; a system actor leaves it without one.
-/// `name` replaces the name in the document.
+/// `name` replaces the name in the document. Relative dates count from
+/// `schedule`, and a document holding them fails without one.
 pub async fn import_project(
     state: &AppState,
     data: ProjectImport,
     name: String,
+    schedule: Option<Schedule>,
     actor: Actor,
 ) -> Result<Uuid, LateriteError> {
     if data.format_version != FORMAT_VERSION {
@@ -324,6 +327,10 @@ pub async fn import_project(
     }
     let project_name = project.name.clone();
     let project_status = project.status.and_then(|key| keys.get(&key).copied());
+    let project_due = project
+        .due
+        .map(|due| due.resolve(schedule.as_ref()))
+        .transpose()?;
 
     let mut tx = state.db_pool.begin().await?;
 
@@ -345,8 +352,8 @@ pub async fn import_project(
         .set("project_visibility", project.visibility)
         .set("project_status", project_status)
         .set("project_status_date", project_status.map(|_| Utc::now()))
-        .set("project_due", project.due)
-        .set("project_created", project.created)
+        .set("project_due", project_due)
+        .set("project_created", project.created.unwrap_or_else(Utc::now))
         .execute_with(&mut *tx)
         .await?;
 
@@ -422,6 +429,7 @@ pub async fn import_project(
         data.tasks,
         &keys,
         &fields,
+        schedule,
         true,
         actor,
     )

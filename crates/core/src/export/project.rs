@@ -1,14 +1,18 @@
 // SPDX-FileCopyrightText: 2026 Wibo Kuipers
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use std::collections::HashSet;
+
 use chrono::{DateTime, Utc};
+use chrono_tz::Tz;
 use serde::Serialize;
 use serde_json::Value;
 use sqlx::FromRow;
 use uuid::Uuid;
 
 use super::{
-    task::{export_tasks, TaskRoot, TemplateTask},
+    date::{visit_date, Schedule, TemplateDate, Visit},
+    task::{export_tasks, strip_tasks, visit_task_dates, TaskRoot, TemplateTask},
     FORMAT_VERSION,
 };
 use crate::{
@@ -33,8 +37,9 @@ struct TemplateProject {
     #[serde(skip_serializing_if = "Option::is_none")]
     status: Option<Uuid>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    due: Option<DateTime<Utc>>,
-    created: DateTime<Utc>,
+    due: Option<TemplateDate>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    created: Option<DateTime<Utc>>,
 }
 
 #[derive(Serialize, FromRow)]
@@ -127,6 +132,48 @@ pub struct ProjectExport {
     sections: Vec<TemplateSection>,
     pages: Vec<TemplatePage>,
     tasks: Vec<TemplateTask>,
+}
+
+impl ProjectExport {
+    /// Turns the export into a template. Comments, users and the dates the
+    /// project was created and its tasks were closed are dropped. Every other
+    /// date becomes relative to the earliest one, which is day 0, with days
+    /// and times as they are in `timezone`.
+    pub fn into_template(mut self, timezone: Tz) -> ProjectExport {
+        self.project.created = None;
+        strip_tasks(&mut self.tasks);
+
+        let date_fields: HashSet<String> = self
+            .fields
+            .iter()
+            .filter(|field| field.kind == "date")
+            .map(|field| field.key.to_string())
+            .collect();
+
+        let mut earliest: Option<DateTime<Utc>> = None;
+        self.visit_dates(&date_fields, &mut |at| {
+            earliest = Some(earliest.map_or(at, |earliest| earliest.min(at)));
+            None
+        });
+
+        if let Some(earliest) = earliest {
+            let schedule = Schedule {
+                start: earliest.with_timezone(&timezone).date_naive(),
+                timezone,
+            };
+
+            self.visit_dates(&date_fields, &mut |at| {
+                Some(TemplateDate::relative(at, &schedule))
+            });
+        }
+
+        self
+    }
+
+    fn visit_dates(&mut self, date_fields: &HashSet<String>, visit: Visit) {
+        visit_date(&mut self.project.due, visit);
+        visit_task_dates(&mut self.tasks, date_fields, visit);
+    }
 }
 
 /// Missing read permissions narrow the export instead of failing it.

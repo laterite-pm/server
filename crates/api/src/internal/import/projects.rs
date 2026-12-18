@@ -12,6 +12,7 @@ use serde_json::json;
 
 use laterite_core::{
     actor::Actor,
+    export::Schedule,
     import::{self, ProjectImport},
     AppState,
 };
@@ -19,6 +20,8 @@ use laterite_core::{
 #[derive(Deserialize)]
 struct ImportProjectBody {
     name: String,
+    /// Only needed for a document with relative dates.
+    schedule: Option<Schedule>,
     data: ProjectImport,
 }
 
@@ -35,12 +38,16 @@ pub async fn import_project(
 
     let body = body.into_inner();
 
-    Ok(match import::import_project(&state, body.data, body.name, actor).await {
+    Ok(match import::import_project(&state, body.data, body.name, body.schedule, actor).await {
         Ok(project_id) => HttpResponse::Ok().json(json!({"project_id": project_id})),
         Err(e) => {
             if matches!(
                 e.error.as_str(),
-                "unsupported-format-version" | "missing-project-name" | "invalid-field-config"
+                "unsupported-format-version"
+                    | "missing-project-name"
+                    | "invalid-field-config"
+                    | "missing-start-date"
+                    | "invalid-relative-date"
             ) {
                 return Ok(HttpResponse::BadRequest().json(e));
             }

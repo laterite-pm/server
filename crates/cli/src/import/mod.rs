@@ -21,6 +21,14 @@ pub enum ImportCommand {
         /// Name of the new project
         #[arg(long)]
         name: String,
+
+        /// Day the relative dates of a template count from, as YYYY-MM-DD
+        #[arg(long)]
+        start: Option<String>,
+
+        /// Timezone the relative dates of a template are in, like Europe/Amsterdam
+        #[arg(long, default_value = "UTC")]
+        timezone: String,
     },
 
     /// Add a task from an exported JSON file to a project
@@ -39,7 +47,12 @@ pub async fn run(
     config: &Config,
 ) -> Result<(), Box<dyn std::error::Error>> {
     match command {
-        ImportCommand::Project { file, name } => project::run(config, &file, name).await,
+        ImportCommand::Project {
+            file,
+            name,
+            start,
+            timezone,
+        } => project::run(config, &file, name, start, timezone).await,
         ImportCommand::Task { file, project } => task::run(config, &file, project).await,
     }
 }

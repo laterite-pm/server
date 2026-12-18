@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{host}}/api/internal/templates/:template_id/update"
+method: PUT
+pathVariables:
+  template_id: ""
+body:
+  type: json
+  content: |-
+    {
+        "template_name": "Client onboarding",
+        "template_description": "Kickoff to first delivery",
+        "template_icon": "rocket",
+        "template_color": "#6b7280"
+    }
+order: 5000

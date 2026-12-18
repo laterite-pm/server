@@ -1,0 +1,13 @@
+$kind: http-request
+url: "{{host}}/api/internal/templates/:template_id/data"
+method: PUT
+pathVariables:
+  template_id: ""
+body:
+  type: json
+  content: |-
+    {
+        "project_id": "",
+        "timezone": "Europe/Amsterdam"
+    }
+order: 6000

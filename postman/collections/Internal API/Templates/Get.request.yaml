@@ -1,0 +1,7 @@
+$kind: http-request
+url: "{{host}}/api/internal/templates?search=&columns=template_id,template_name,template_description,template_icon,template_color,template_user_id,template_created"
+method: GET
+queryParams:
+  search: ""
+  columns: template_id,template_name,template_description,template_icon,template_color,template_user_id,template_created
+order: 1000

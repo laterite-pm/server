@@ -22,6 +22,7 @@ mod roles;
 mod settings;
 mod status;
 mod tasks;
+mod templates;
 mod users;
 
 pub fn internal_api_router() -> Scope {
@@ -47,4 +48,5 @@ pub fn internal_api_router() -> Scope {
         .service(pages::pages_router())
         .service(export::export_router())
         .service(import::import_router())
+        .service(templates::templates_router())
 }
